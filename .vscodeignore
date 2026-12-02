@@ -1,0 +1,14 @@
+# Allow-list packaging: exclude everything, then re-include only what ships.
+**
+!dist/extension.js
+!package.json
+!package.nls.json
+!package.nls.ar.json
+!l10n/bundle.l10n.ar.json
+!resources/icons/**
+!resources/walkthrough/**
+!README.md
+!CHANGELOG.md
+!LICENSE
+!SECURITY.md
+!PRIVACY.md

@@ -1,0 +1,91 @@
+name: Release (manual)
+
+# Publishing is NEVER automatic. This workflow only runs when started by hand, rebuilds and re-verifies
+# everything, attaches the VSIX + SHA-256 checksum, and publishes to the Marketplace only after the
+# protected "marketplace" environment is approved by a maintainer (configure required reviewers in
+# GitHub > Settings > Environments).
+# Authentication uses Visual Studio Marketplace Trusted Publishing (GitHub OIDC, `vsce publish --oidc`,
+# vsce >= 4.0.0): no personal access token is stored anywhere. Create the Trusted Publishing policy for
+# this repository, this workflow file and the "marketplace" environment on the publisher's management page
+# before the first run.
+
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: 'Publish to the Visual Studio Marketplace after approval'
+        type: boolean
+        default: false
+      pre_release:
+        description: 'Publish as pre-release'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+env:
+  CLAUDE_CONFIG_DIR: ''
+  AWM_CI: '1'
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      vsix: ${{ steps.pkg.outputs.vsix }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm run test:coverage
+      - run: npm run secrets:scan
+      - run: npm audit --audit-level=high
+      - run: xvfb-run -a npm run test:e2e
+      - name: Package
+        id: pkg
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          FILE="agent-workspace-manager-${VERSION}.vsix"
+          npx vsce package --no-dependencies --out "$FILE"
+          node scripts/verify-vsix.mjs "$FILE"
+          sha256sum "$FILE" > "$FILE.sha256"
+          echo "vsix=$FILE" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-vsix
+          path: |
+            *.vsix
+            *.vsix.sha256
+
+  publish:
+    if: ${{ inputs.publish }}
+    needs: build
+    runs-on: ubuntu-latest
+    environment: marketplace # manual approval gate
+    permissions:
+      contents: read
+      id-token: write # GitHub OIDC token exchanged for a short-lived Marketplace credential
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-vsix
+      - name: Publish (Trusted Publishing)
+        env:
+          VSIX_FILE: ${{ needs.build.outputs.vsix }}
+          PRE_RELEASE: ${{ inputs.pre_release }}
+        run: |
+          FLAGS=""
+          if [ "$PRE_RELEASE" = "true" ]; then FLAGS="--pre-release"; fi
+          npx vsce publish --oidc --packagePath "$VSIX_FILE" $FLAGS

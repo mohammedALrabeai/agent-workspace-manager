@@ -1,0 +1,29 @@
+# Dependencies and build output
+node_modules/
+dist/
+out/
+coverage/
+*.vsix
+*.vsix.sha256
+
+# VS Code test downloads and test user data
+.vscode-test/
+
+# Logs, temp and OS files
+*.log
+npm-debug.log*
+tmp/
+.tmp/
+.DS_Store
+Thumbs.db
+
+# Never commit secrets or real account data
+.env
+.env.*
+**/.credentials.json
+**/.claude.json
+.claude-clients/
+.claude-profiles/
+
+# Local tooling of the developer (not part of the product)
+.qodo/

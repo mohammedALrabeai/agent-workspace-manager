@@ -1,0 +1,954 @@
+{
+  "name": "agent-workspace-manager",
+  "displayName": "%extension.displayName%",
+  "description": "%extension.description%",
+  "version": "0.1.0",
+  "publisher": "intshar",
+  "license": "MIT",
+  "author": {
+    "name": "Intshar Marketing Agency",
+    "url": "https://intshar.sa"
+  },
+  "homepage": "https://intshar.sa",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/intshar/agent-workspace-manager.git"
+  },
+  "bugs": {
+    "url": "https://github.com/intshar/agent-workspace-manager/issues"
+  },
+  "engines": {
+    "vscode": "^1.94.0"
+  },
+  "categories": [
+    "AI",
+    "Other"
+  ],
+  "keywords": [
+    "claude code",
+    "accounts",
+    "multi-account",
+    "workspace",
+    "profiles",
+    "sessions",
+    "history"
+  ],
+  "pricing": "Free",
+  "main": "./dist/extension.js",
+  "l10n": "./l10n",
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "extensionKind": [
+    "workspace"
+  ],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": "limited",
+      "description": "%capabilities.untrustedWorkspaces.description%",
+      "restrictedConfigurations": [
+        "agentWorkspaceManager.claude.executablePath",
+        "agentWorkspaceManager.claude.useOfficialExtensionBinary",
+        "agentWorkspaceManager.accounts.root",
+        "agentWorkspaceManager.verification.verifyOnWindowOpen",
+        "agentWorkspaceManager.verification.maxAgeMinutes",
+        "agentWorkspaceManager.terminal.applyToNewTerminals",
+        "agentWorkspaceManager.terminal.skipIdeAutoInstall",
+        "agentWorkspaceManager.sessions.showPreviews",
+        "agentWorkspaceManager.sessions.maxPerAccount",
+        "agentWorkspaceManager.history.enableGlobalSharing",
+        "agentWorkspaceManager.backup.maxAutomaticBackups",
+        "agentWorkspaceManager.backup.maxAgeDays",
+        "agentWorkspaceManager.statusBar.enabled",
+        "agentWorkspaceManager.statusBar.showIdentityInTooltip",
+        "agentWorkspaceManager.diagnostics.redactReports"
+      ]
+    },
+    "virtualWorkspaces": false
+  },
+  "contributes": {
+    "commands": [
+      {
+        "command": "agentWorkspaceManager.accounts.add",
+        "title": "%command.accounts.add.title%",
+        "category": "%category%",
+        "icon": "$(add)"
+      },
+      {
+        "command": "agentWorkspaceManager.accounts.import",
+        "title": "%command.accounts.import.title%",
+        "category": "%category%",
+        "icon": "$(folder-opened)"
+      },
+      {
+        "command": "agentWorkspaceManager.accounts.discover",
+        "title": "%command.accounts.discover.title%",
+        "category": "%category%",
+        "icon": "$(search)"
+      },
+      {
+        "command": "agentWorkspaceManager.accounts.refresh",
+        "title": "%command.accounts.refresh.title%",
+        "category": "%category%",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "agentWorkspaceManager.accounts.verify",
+        "title": "%command.accounts.verify.title%",
+        "category": "%category%",
+        "icon": "$(verified)"
+      },
+      {
+        "command": "agentWorkspaceManager.accounts.verifyAll",
+        "title": "%command.accounts.verifyAll.title%",
+        "category": "%category%",
+        "icon": "$(check-all)"
+      },
+      {
+        "command": "agentWorkspaceManager.accounts.signIn",
+        "title": "%command.accounts.signIn.title%",
+        "category": "%category%",
+        "icon": "$(sign-in)"
+      },
+      {
+        "command": "agentWorkspaceManager.accounts.rename",
+        "title": "%command.accounts.rename.title%",
+        "category": "%category%",
+        "icon": "$(edit)"
+      },
+      {
+        "command": "agentWorkspaceManager.accounts.setColor",
+        "title": "%command.accounts.setColor.title%",
+        "category": "%category%",
+        "icon": "$(symbol-color)"
+      },
+      {
+        "command": "agentWorkspaceManager.accounts.setDefault",
+        "title": "%command.accounts.setDefault.title%",
+        "category": "%category%",
+        "icon": "$(star-empty)"
+      },
+      {
+        "command": "agentWorkspaceManager.accounts.showDetails",
+        "title": "%command.accounts.showDetails.title%",
+        "category": "%category%",
+        "icon": "$(info)"
+      },
+      {
+        "command": "agentWorkspaceManager.accounts.revealFolder",
+        "title": "%command.accounts.revealFolder.title%",
+        "category": "%category%",
+        "icon": "$(folder)"
+      },
+      {
+        "command": "agentWorkspaceManager.accounts.remove",
+        "title": "%command.accounts.remove.title%",
+        "category": "%category%",
+        "icon": "$(close)"
+      },
+      {
+        "command": "agentWorkspaceManager.accounts.archiveFolder",
+        "title": "%command.accounts.archiveFolder.title%",
+        "category": "%category%",
+        "icon": "$(archive)"
+      },
+      {
+        "command": "agentWorkspaceManager.switchAccount",
+        "title": "%command.switchAccount.title%",
+        "category": "%category%",
+        "icon": "$(account)"
+      },
+      {
+        "command": "agentWorkspaceManager.useWorkspaceAccount",
+        "title": "%command.useWorkspaceAccount.title%",
+        "category": "%category%",
+        "icon": "$(link)"
+      },
+      {
+        "command": "agentWorkspaceManager.useDefaultAccount",
+        "title": "%command.useDefaultAccount.title%",
+        "category": "%category%",
+        "icon": "$(home)"
+      },
+      {
+        "command": "agentWorkspaceManager.openClaudeTerminal",
+        "title": "%command.openClaudeTerminal.title%",
+        "category": "%category%",
+        "icon": "$(terminal)"
+      },
+      {
+        "command": "agentWorkspaceManager.openShellTerminal",
+        "title": "%command.openShellTerminal.title%",
+        "category": "%category%",
+        "icon": "$(terminal-bash)"
+      },
+      {
+        "command": "agentWorkspaceManager.panel.applyAccount",
+        "title": "%command.panel.applyAccount.title%",
+        "category": "%category%",
+        "icon": "$(window)"
+      },
+      {
+        "command": "agentWorkspaceManager.panel.reset",
+        "title": "%command.panel.reset.title%",
+        "category": "%category%",
+        "icon": "$(discard)"
+      },
+      {
+        "command": "agentWorkspaceManager.workspaces.assign",
+        "title": "%command.workspaces.assign.title%",
+        "category": "%category%",
+        "icon": "$(pin)"
+      },
+      {
+        "command": "agentWorkspaceManager.workspaces.unassign",
+        "title": "%command.workspaces.unassign.title%",
+        "category": "%category%",
+        "icon": "$(pinned-dirty)"
+      },
+      {
+        "command": "agentWorkspaceManager.workspaces.showAll",
+        "title": "%command.workspaces.showAll.title%",
+        "category": "%category%",
+        "icon": "$(list-flat)"
+      },
+      {
+        "command": "agentWorkspaceManager.workspaces.relink",
+        "title": "%command.workspaces.relink.title%",
+        "category": "%category%",
+        "icon": "$(references)"
+      },
+      {
+        "command": "agentWorkspaceManager.workspaces.changeBinding",
+        "title": "%command.workspaces.changeBinding.title%",
+        "category": "%category%",
+        "icon": "$(edit)"
+      },
+      {
+        "command": "agentWorkspaceManager.workspaces.removeBinding",
+        "title": "%command.workspaces.removeBinding.title%",
+        "category": "%category%",
+        "icon": "$(close)"
+      },
+      {
+        "command": "agentWorkspaceManager.workspaces.openWorkspace",
+        "title": "%command.workspaces.openWorkspace.title%",
+        "category": "%category%",
+        "icon": "$(empty-window)"
+      },
+      {
+        "command": "agentWorkspaceManager.sessions.refresh",
+        "title": "%command.sessions.refresh.title%",
+        "category": "%category%",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "agentWorkspaceManager.sessions.search",
+        "title": "%command.sessions.search.title%",
+        "category": "%category%",
+        "icon": "$(search)"
+      },
+      {
+        "command": "agentWorkspaceManager.sessions.clearFilter",
+        "title": "%command.sessions.clearFilter.title%",
+        "category": "%category%",
+        "icon": "$(clear-all)"
+      },
+      {
+        "command": "agentWorkspaceManager.sessions.filterByAccount",
+        "title": "%command.sessions.filterByAccount.title%",
+        "category": "%category%",
+        "icon": "$(filter)"
+      },
+      {
+        "command": "agentWorkspaceManager.sessions.resume",
+        "title": "%command.sessions.resume.title%",
+        "category": "%category%",
+        "icon": "$(play)"
+      },
+      {
+        "command": "agentWorkspaceManager.sessions.continueLatest",
+        "title": "%command.sessions.continueLatest.title%",
+        "category": "%category%",
+        "icon": "$(debug-continue)"
+      },
+      {
+        "command": "agentWorkspaceManager.sessions.continueInAccount",
+        "title": "%command.sessions.continueInAccount.title%",
+        "category": "%category%",
+        "icon": "$(arrow-swap)"
+      },
+      {
+        "command": "agentWorkspaceManager.sessions.importCopy",
+        "title": "%command.sessions.importCopy.title%",
+        "category": "%category%",
+        "icon": "$(copy)"
+      },
+      {
+        "command": "agentWorkspaceManager.sessions.revealFile",
+        "title": "%command.sessions.revealFile.title%",
+        "category": "%category%",
+        "icon": "$(file)"
+      },
+      {
+        "command": "agentWorkspaceManager.sessions.copyId",
+        "title": "%command.sessions.copyId.title%",
+        "category": "%category%",
+        "icon": "$(clippy)"
+      },
+      {
+        "command": "agentWorkspaceManager.history.configureSharing",
+        "title": "%command.history.configureSharing.title%",
+        "category": "%category%",
+        "icon": "$(organization)"
+      },
+      {
+        "command": "agentWorkspaceManager.history.stopSharing",
+        "title": "%command.history.stopSharing.title%",
+        "category": "%category%",
+        "icon": "$(debug-disconnect)"
+      },
+      {
+        "command": "agentWorkspaceManager.history.showPolicy",
+        "title": "%command.history.showPolicy.title%",
+        "category": "%category%",
+        "icon": "$(shield)"
+      },
+      {
+        "command": "agentWorkspaceManager.history.showRetention",
+        "title": "%command.history.showRetention.title%",
+        "category": "%category%",
+        "icon": "$(history)"
+      },
+      {
+        "command": "agentWorkspaceManager.backup.create",
+        "title": "%command.backup.create.title%",
+        "category": "%category%",
+        "icon": "$(save)"
+      },
+      {
+        "command": "agentWorkspaceManager.backup.restore",
+        "title": "%command.backup.restore.title%",
+        "category": "%category%",
+        "icon": "$(discard)"
+      },
+      {
+        "command": "agentWorkspaceManager.backup.verify",
+        "title": "%command.backup.verify.title%",
+        "category": "%category%",
+        "icon": "$(check)"
+      },
+      {
+        "command": "agentWorkspaceManager.backup.openFolder",
+        "title": "%command.backup.openFolder.title%",
+        "category": "%category%",
+        "icon": "$(folder-opened)"
+      },
+      {
+        "command": "agentWorkspaceManager.backup.restoreOriginalSettings",
+        "title": "%command.backup.restoreOriginalSettings.title%",
+        "category": "%category%",
+        "icon": "$(settings-gear)"
+      },
+      {
+        "command": "agentWorkspaceManager.recovery.recover",
+        "title": "%command.recovery.recover.title%",
+        "category": "%category%",
+        "icon": "$(debug-restart)"
+      },
+      {
+        "command": "agentWorkspaceManager.diagnostics.run",
+        "title": "%command.diagnostics.run.title%",
+        "category": "%category%",
+        "icon": "$(pulse)"
+      },
+      {
+        "command": "agentWorkspaceManager.diagnostics.export",
+        "title": "%command.diagnostics.export.title%",
+        "category": "%category%",
+        "icon": "$(export)"
+      },
+      {
+        "command": "agentWorkspaceManager.diagnostics.restoreSafeConfiguration",
+        "title": "%command.diagnostics.restoreSafeConfiguration.title%",
+        "category": "%category%",
+        "icon": "$(shield)"
+      },
+      {
+        "command": "agentWorkspaceManager.showLogs",
+        "title": "%command.showLogs.title%",
+        "category": "%category%",
+        "icon": "$(output)"
+      },
+      {
+        "command": "agentWorkspaceManager.openSettings",
+        "title": "%command.openSettings.title%",
+        "category": "%category%",
+        "icon": "$(gear)"
+      },
+      {
+        "command": "agentWorkspaceManager.getStarted",
+        "title": "%command.getStarted.title%",
+        "category": "%category%",
+        "icon": "$(rocket)"
+      },
+      {
+        "command": "agentWorkspaceManager.about",
+        "title": "%command.about.title%",
+        "category": "%category%",
+        "icon": "$(law)"
+      }
+    ],
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "agentWorkspaceManager",
+          "title": "%viewContainer.title%",
+          "icon": "resources/icons/activity-bar.svg"
+        }
+      ]
+    },
+    "views": {
+      "agentWorkspaceManager": [
+        {
+          "id": "agentWorkspaceManager.accounts",
+          "name": "%view.accounts.name%",
+          "contextualTitle": "%viewContainer.title%"
+        },
+        {
+          "id": "agentWorkspaceManager.workspaces",
+          "name": "%view.workspaces.name%",
+          "contextualTitle": "%viewContainer.title%"
+        },
+        {
+          "id": "agentWorkspaceManager.sessions",
+          "name": "%view.sessions.name%",
+          "contextualTitle": "%viewContainer.title%"
+        },
+        {
+          "id": "agentWorkspaceManager.tools",
+          "name": "%view.tools.name%",
+          "contextualTitle": "%viewContainer.title%"
+        },
+        {
+          "id": "agentWorkspaceManager.diagnostics",
+          "name": "%view.diagnostics.name%",
+          "contextualTitle": "%viewContainer.title%"
+        }
+      ]
+    },
+    "viewsWelcome": [
+      {
+        "view": "agentWorkspaceManager.accounts",
+        "contents": "%viewsWelcome.accounts.empty%",
+        "when": "agentWorkspaceManager.environmentSupported && agentWorkspaceManager.accountCount == 0"
+      },
+      {
+        "view": "agentWorkspaceManager.accounts",
+        "contents": "%viewsWelcome.accounts.unsupported%",
+        "when": "!agentWorkspaceManager.environmentSupported"
+      },
+      {
+        "view": "agentWorkspaceManager.workspaces",
+        "contents": "%viewsWelcome.workspaces.empty%",
+        "when": "workbenchState == empty"
+      },
+      {
+        "view": "agentWorkspaceManager.sessions",
+        "contents": "%viewsWelcome.sessions.empty%",
+        "when": "workbenchState == empty"
+      },
+      {
+        "view": "agentWorkspaceManager.diagnostics",
+        "contents": "%viewsWelcome.diagnostics%",
+        "when": "true"
+      }
+    ],
+    "menus": {
+      "view/title": [
+        {
+          "command": "agentWorkspaceManager.accounts.add",
+          "when": "view == agentWorkspaceManager.accounts",
+          "group": "navigation@1"
+        },
+        {
+          "command": "agentWorkspaceManager.accounts.import",
+          "when": "view == agentWorkspaceManager.accounts",
+          "group": "navigation@2"
+        },
+        {
+          "command": "agentWorkspaceManager.accounts.refresh",
+          "when": "view == agentWorkspaceManager.accounts",
+          "group": "navigation@3"
+        },
+        {
+          "command": "agentWorkspaceManager.accounts.verifyAll",
+          "when": "view == agentWorkspaceManager.accounts",
+          "group": "1_accounts@1"
+        },
+        {
+          "command": "agentWorkspaceManager.accounts.discover",
+          "when": "view == agentWorkspaceManager.accounts",
+          "group": "1_accounts@2"
+        },
+        {
+          "command": "agentWorkspaceManager.workspaces.assign",
+          "when": "view == agentWorkspaceManager.workspaces",
+          "group": "navigation@1"
+        },
+        {
+          "command": "agentWorkspaceManager.workspaces.showAll",
+          "when": "view == agentWorkspaceManager.workspaces",
+          "group": "navigation@2"
+        },
+        {
+          "command": "agentWorkspaceManager.sessions.search",
+          "when": "view == agentWorkspaceManager.sessions",
+          "group": "navigation@1"
+        },
+        {
+          "command": "agentWorkspaceManager.sessions.filterByAccount",
+          "when": "view == agentWorkspaceManager.sessions",
+          "group": "navigation@2"
+        },
+        {
+          "command": "agentWorkspaceManager.sessions.clearFilter",
+          "when": "view == agentWorkspaceManager.sessions && agentWorkspaceManager.sessionsFiltered",
+          "group": "navigation@3"
+        },
+        {
+          "command": "agentWorkspaceManager.sessions.refresh",
+          "when": "view == agentWorkspaceManager.sessions",
+          "group": "navigation@4"
+        },
+        {
+          "command": "agentWorkspaceManager.sessions.continueLatest",
+          "when": "view == agentWorkspaceManager.sessions",
+          "group": "1_sessions@1"
+        },
+        {
+          "command": "agentWorkspaceManager.history.configureSharing",
+          "when": "view == agentWorkspaceManager.sessions",
+          "group": "2_history@1"
+        },
+        {
+          "command": "agentWorkspaceManager.openSettings",
+          "when": "view == agentWorkspaceManager.tools",
+          "group": "navigation@1"
+        },
+        {
+          "command": "agentWorkspaceManager.diagnostics.run",
+          "when": "view == agentWorkspaceManager.diagnostics",
+          "group": "navigation@1"
+        },
+        {
+          "command": "agentWorkspaceManager.diagnostics.export",
+          "when": "view == agentWorkspaceManager.diagnostics",
+          "group": "navigation@2"
+        }
+      ],
+      "view/item/context": [
+        {
+          "command": "agentWorkspaceManager.accounts.verify",
+          "when": "view == agentWorkspaceManager.accounts && viewItem =~ /^awm\\.account/",
+          "group": "inline@1"
+        },
+        {
+          "command": "agentWorkspaceManager.accounts.signIn",
+          "when": "view == agentWorkspaceManager.accounts && viewItem =~ /^awm\\.account.*;signedOut/",
+          "group": "inline@2"
+        },
+        {
+          "command": "agentWorkspaceManager.switchAccount",
+          "when": "view == agentWorkspaceManager.accounts && viewItem =~ /^awm\\.account/",
+          "group": "1_use@1"
+        },
+        {
+          "command": "agentWorkspaceManager.openClaudeTerminal",
+          "when": "view == agentWorkspaceManager.accounts && viewItem =~ /^awm\\.account/",
+          "group": "1_use@2"
+        },
+        {
+          "command": "agentWorkspaceManager.accounts.verify",
+          "when": "view == agentWorkspaceManager.accounts && viewItem =~ /^awm\\.account/",
+          "group": "2_status@1"
+        },
+        {
+          "command": "agentWorkspaceManager.accounts.signIn",
+          "when": "view == agentWorkspaceManager.accounts && viewItem =~ /^awm\\.account/",
+          "group": "2_status@2"
+        },
+        {
+          "command": "agentWorkspaceManager.accounts.showDetails",
+          "when": "view == agentWorkspaceManager.accounts && viewItem =~ /^awm\\.account/",
+          "group": "2_status@3"
+        },
+        {
+          "command": "agentWorkspaceManager.accounts.rename",
+          "when": "view == agentWorkspaceManager.accounts && viewItem =~ /^awm\\.account/",
+          "group": "3_edit@1"
+        },
+        {
+          "command": "agentWorkspaceManager.accounts.setColor",
+          "when": "view == agentWorkspaceManager.accounts && viewItem =~ /^awm\\.account/",
+          "group": "3_edit@2"
+        },
+        {
+          "command": "agentWorkspaceManager.accounts.setDefault",
+          "when": "view == agentWorkspaceManager.accounts && viewItem =~ /^awm\\.account/ && !(viewItem =~ /;default/)",
+          "group": "3_edit@3"
+        },
+        {
+          "command": "agentWorkspaceManager.accounts.revealFolder",
+          "when": "view == agentWorkspaceManager.accounts && viewItem =~ /^awm\\.account/",
+          "group": "4_folder@1"
+        },
+        {
+          "command": "agentWorkspaceManager.accounts.remove",
+          "when": "view == agentWorkspaceManager.accounts && viewItem =~ /^awm\\.account/",
+          "group": "9_remove@1"
+        },
+        {
+          "command": "agentWorkspaceManager.accounts.archiveFolder",
+          "when": "view == agentWorkspaceManager.accounts && viewItem =~ /^awm\\.account.*;managed/",
+          "group": "9_remove@2"
+        },
+        {
+          "command": "agentWorkspaceManager.workspaces.changeBinding",
+          "when": "view == agentWorkspaceManager.workspaces && viewItem =~ /^awm\\.binding/",
+          "group": "inline@1"
+        },
+        {
+          "command": "agentWorkspaceManager.workspaces.changeBinding",
+          "when": "view == agentWorkspaceManager.workspaces && viewItem =~ /^awm\\.binding/",
+          "group": "1_edit@1"
+        },
+        {
+          "command": "agentWorkspaceManager.workspaces.relink",
+          "when": "view == agentWorkspaceManager.workspaces && viewItem =~ /^awm\\.binding.*;missing/",
+          "group": "1_edit@2"
+        },
+        {
+          "command": "agentWorkspaceManager.workspaces.openWorkspace",
+          "when": "view == agentWorkspaceManager.workspaces && viewItem =~ /^awm\\.binding/ && !(viewItem =~ /;missing|;current/)",
+          "group": "2_open@1"
+        },
+        {
+          "command": "agentWorkspaceManager.workspaces.removeBinding",
+          "when": "view == agentWorkspaceManager.workspaces && viewItem =~ /^awm\\.binding/",
+          "group": "9_remove@1"
+        },
+        {
+          "command": "agentWorkspaceManager.sessions.resume",
+          "when": "view == agentWorkspaceManager.sessions && viewItem =~ /^awm\\.session/ && !(viewItem =~ /;foreign|;unhealthy/)",
+          "group": "inline@1"
+        },
+        {
+          "command": "agentWorkspaceManager.sessions.resume",
+          "when": "view == agentWorkspaceManager.sessions && viewItem =~ /^awm\\.session/ && !(viewItem =~ /;foreign|;unhealthy/)",
+          "group": "1_resume@1"
+        },
+        {
+          "command": "agentWorkspaceManager.sessions.continueInAccount",
+          "when": "view == agentWorkspaceManager.sessions && viewItem =~ /^awm\\.session/ && !(viewItem =~ /;restricted|;unhealthy/)",
+          "group": "1_resume@2"
+        },
+        {
+          "command": "agentWorkspaceManager.sessions.importCopy",
+          "when": "view == agentWorkspaceManager.sessions && viewItem =~ /^awm\\.session/ && !(viewItem =~ /;restricted|;unhealthy/)",
+          "group": "1_resume@3"
+        },
+        {
+          "command": "agentWorkspaceManager.sessions.copyId",
+          "when": "view == agentWorkspaceManager.sessions && viewItem =~ /^awm\\.session/",
+          "group": "2_info@1"
+        },
+        {
+          "command": "agentWorkspaceManager.sessions.revealFile",
+          "when": "view == agentWorkspaceManager.sessions && viewItem =~ /^awm\\.session/",
+          "group": "2_info@2"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "agentWorkspaceManager.workspaces.changeBinding",
+          "when": "false"
+        },
+        {
+          "command": "agentWorkspaceManager.workspaces.removeBinding",
+          "when": "false"
+        },
+        {
+          "command": "agentWorkspaceManager.workspaces.openWorkspace",
+          "when": "false"
+        },
+        {
+          "command": "agentWorkspaceManager.sessions.continueInAccount",
+          "when": "false"
+        },
+        {
+          "command": "agentWorkspaceManager.sessions.importCopy",
+          "when": "false"
+        },
+        {
+          "command": "agentWorkspaceManager.sessions.revealFile",
+          "when": "false"
+        },
+        {
+          "command": "agentWorkspaceManager.sessions.copyId",
+          "when": "false"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "%configuration.title%",
+      "properties": {
+        "agentWorkspaceManager.claude.executablePath": {
+          "type": "string",
+          "default": "",
+          "scope": "machine",
+          "markdownDescription": "%configuration.claude.executablePath.description%"
+        },
+        "agentWorkspaceManager.claude.useOfficialExtensionBinary": {
+          "type": "boolean",
+          "default": true,
+          "scope": "machine",
+          "markdownDescription": "%configuration.claude.useOfficialExtensionBinary.description%"
+        },
+        "agentWorkspaceManager.accounts.root": {
+          "type": "string",
+          "default": "",
+          "scope": "machine",
+          "markdownDescription": "%configuration.accounts.root.description%"
+        },
+        "agentWorkspaceManager.verification.verifyOnWindowOpen": {
+          "type": "boolean",
+          "default": false,
+          "scope": "machine",
+          "markdownDescription": "%configuration.verification.verifyOnWindowOpen.description%"
+        },
+        "agentWorkspaceManager.verification.maxAgeMinutes": {
+          "type": "number",
+          "default": 1440,
+          "scope": "machine",
+          "markdownDescription": "%configuration.verification.maxAgeMinutes.description%",
+          "minimum": 5,
+          "maximum": 43200
+        },
+        "agentWorkspaceManager.terminal.applyToNewTerminals": {
+          "type": "boolean",
+          "default": true,
+          "scope": "machine",
+          "markdownDescription": "%configuration.terminal.applyToNewTerminals.description%"
+        },
+        "agentWorkspaceManager.terminal.skipIdeAutoInstall": {
+          "type": "boolean",
+          "default": false,
+          "scope": "machine",
+          "markdownDescription": "%configuration.terminal.skipIdeAutoInstall.description%"
+        },
+        "agentWorkspaceManager.sessions.showPreviews": {
+          "type": "boolean",
+          "default": true,
+          "scope": "application",
+          "markdownDescription": "%configuration.sessions.showPreviews.description%"
+        },
+        "agentWorkspaceManager.sessions.maxPerAccount": {
+          "type": "number",
+          "default": 300,
+          "scope": "application",
+          "markdownDescription": "%configuration.sessions.maxPerAccount.description%",
+          "minimum": 20,
+          "maximum": 5000
+        },
+        "agentWorkspaceManager.history.enableGlobalSharing": {
+          "type": "boolean",
+          "default": false,
+          "scope": "machine",
+          "markdownDescription": "%configuration.history.enableGlobalSharing.description%",
+          "tags": [
+            "experimental"
+          ]
+        },
+        "agentWorkspaceManager.backup.maxAutomaticBackups": {
+          "type": "number",
+          "default": 20,
+          "scope": "machine",
+          "markdownDescription": "%configuration.backup.maxAutomaticBackups.description%",
+          "minimum": 1,
+          "maximum": 500
+        },
+        "agentWorkspaceManager.backup.maxAgeDays": {
+          "type": "number",
+          "default": 30,
+          "scope": "machine",
+          "markdownDescription": "%configuration.backup.maxAgeDays.description%",
+          "minimum": 0,
+          "maximum": 3650
+        },
+        "agentWorkspaceManager.statusBar.enabled": {
+          "type": "boolean",
+          "default": true,
+          "scope": "application",
+          "markdownDescription": "%configuration.statusBar.enabled.description%"
+        },
+        "agentWorkspaceManager.statusBar.showIdentityInTooltip": {
+          "type": "boolean",
+          "default": false,
+          "scope": "application",
+          "markdownDescription": "%configuration.statusBar.showIdentityInTooltip.description%"
+        },
+        "agentWorkspaceManager.diagnostics.redactReports": {
+          "type": "boolean",
+          "default": true,
+          "scope": "application",
+          "markdownDescription": "%configuration.diagnostics.redactReports.description%"
+        }
+      }
+    },
+    "walkthroughs": [
+      {
+        "id": "gettingStarted",
+        "title": "%walkthrough.title%",
+        "description": "%walkthrough.description%",
+        "steps": [
+          {
+            "id": "welcome",
+            "title": "%walkthrough.step.welcome.title%",
+            "description": "%walkthrough.step.welcome.description%",
+            "media": {
+              "markdown": "resources/walkthrough/welcome.md"
+            }
+          },
+          {
+            "id": "detectClaude",
+            "title": "%walkthrough.step.detectClaude.title%",
+            "description": "%walkthrough.step.detectClaude.description%",
+            "media": {
+              "markdown": "resources/walkthrough/detect.md"
+            },
+            "completionEvents": [
+              "onCommand:agentWorkspaceManager.diagnostics.run"
+            ]
+          },
+          {
+            "id": "importAccount",
+            "title": "%walkthrough.step.importAccount.title%",
+            "description": "%walkthrough.step.importAccount.description%",
+            "media": {
+              "markdown": "resources/walkthrough/import.md"
+            },
+            "completionEvents": [
+              "onCommand:agentWorkspaceManager.accounts.import"
+            ]
+          },
+          {
+            "id": "addAccount",
+            "title": "%walkthrough.step.addAccount.title%",
+            "description": "%walkthrough.step.addAccount.description%",
+            "media": {
+              "markdown": "resources/walkthrough/add.md"
+            },
+            "completionEvents": [
+              "onCommand:agentWorkspaceManager.accounts.add"
+            ]
+          },
+          {
+            "id": "verify",
+            "title": "%walkthrough.step.verify.title%",
+            "description": "%walkthrough.step.verify.description%",
+            "media": {
+              "markdown": "resources/walkthrough/verify.md"
+            },
+            "completionEvents": [
+              "onCommand:agentWorkspaceManager.accounts.verifyAll"
+            ]
+          },
+          {
+            "id": "assignWorkspace",
+            "title": "%walkthrough.step.assignWorkspace.title%",
+            "description": "%walkthrough.step.assignWorkspace.description%",
+            "media": {
+              "markdown": "resources/walkthrough/assign.md"
+            },
+            "completionEvents": [
+              "onCommand:agentWorkspaceManager.workspaces.assign"
+            ],
+            "when": "workspaceFolderCount > 0"
+          },
+          {
+            "id": "historyPolicy",
+            "title": "%walkthrough.step.historyPolicy.title%",
+            "description": "%walkthrough.step.historyPolicy.description%",
+            "media": {
+              "markdown": "resources/walkthrough/history.md"
+            },
+            "completionEvents": [
+              "onCommand:agentWorkspaceManager.history.showPolicy"
+            ]
+          },
+          {
+            "id": "legal",
+            "title": "%walkthrough.step.legal.title%",
+            "description": "%walkthrough.step.legal.description%",
+            "media": {
+              "markdown": "resources/walkthrough/legal.md"
+            },
+            "completionEvents": [
+              "onCommand:agentWorkspaceManager.about"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "scripts": {
+    "vscode:prepublish": "npm run build",
+    "build": "node scripts/build.mjs --production",
+    "build:dev": "node scripts/build.mjs",
+    "build:e2e": "node scripts/build.mjs --e2e",
+    "watch": "node scripts/build.mjs --watch",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "test": "vitest run --project unit",
+    "test:unit": "vitest run --project unit",
+    "test:integration": "vitest run --project integration",
+    "test:security": "vitest run --project security",
+    "test:compat": "vitest run --project compatibility",
+    "test:all": "vitest run",
+    "test:coverage": "vitest run --coverage",
+    "test:e2e": "npm run build:dev && npm run build:e2e && vscode-test",
+    "audit": "npm audit --audit-level=high",
+    "secrets:scan": "node scripts/secret-scan.mjs",
+    "l10n:export": "npx @vscode/l10n-dev export --outDir ./l10n ./src",
+    "package": "vsce package --no-dependencies",
+    "package:ls": "vsce ls --no-dependencies",
+    "verify": "npm run typecheck && npm run lint && npm run test:all && npm run secrets:scan"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "@types/mocha": "10.0.10",
+    "@types/node": "20.19.43",
+    "@types/vscode": "1.94.0",
+    "@vitest/coverage-v8": "4.1.12",
+    "@vscode/l10n-dev": "0.0.35",
+    "@vscode/test-cli": "0.0.15",
+    "@vscode/test-electron": "3.1.0",
+    "@vscode/vsce": "4.1.1",
+    "esbuild": "0.28.2",
+    "eslint": "10.16.0",
+    "eslint-config-prettier": "10.1.9",
+    "prettier": "3.10.1",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.74.0",
+    "vitest": "4.1.12"
+  },
+  "overrides": {
+    "serialize-javascript": "7.1.4",
+    "minimatch": "11.0.10",
+    "glob": "15.0.0",
+    "diff": "8.0.4"
+  }
+}

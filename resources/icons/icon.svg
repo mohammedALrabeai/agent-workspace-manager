@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256" role="img" aria-labelledby="title">
+  <title id="title">Agent Workspace Manager</title>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#040A36"/>
+      <stop offset="1" stop-color="#12185A"/>
+    </linearGradient>
+    <linearGradient id="accent" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#00E8E0"/>
+      <stop offset="1" stop-color="#00A0E8"/>
+    </linearGradient>
+  </defs>
+  <!-- Background tile -->
+  <rect x="8" y="8" width="240" height="240" rx="52" fill="url(#bg)"/>
+  <!-- Back account card -->
+  <rect x="44" y="50" width="122" height="88" rx="16" fill="#1B2B78" opacity="0.9"/>
+  <!-- Middle account card -->
+  <rect x="62" y="80" width="122" height="88" rx="16" fill="#2742A8" opacity="0.95"/>
+  <!-- Front (active) account card -->
+  <rect x="80" y="110" width="132" height="96" rx="18" fill="#F8FAFC"/>
+  <circle cx="114" cy="146" r="16" fill="url(#accent)"/>
+  <rect x="140" y="136" width="54" height="9" rx="4.5" fill="#94A3B8"/>
+  <rect x="140" y="152" width="38" height="9" rx="4.5" fill="#CBD5E1"/>
+  <rect x="98" y="178" width="96" height="9" rx="4.5" fill="#E2E8F0"/>
+  <!-- Switch indicator -->
+  <circle cx="196" cy="70" r="30" fill="url(#accent)"/>
+  <path d="M182 64h22l-6-6M210 76h-22l6 6" fill="none" stroke="#040A36" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

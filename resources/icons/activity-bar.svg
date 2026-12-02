@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+  <!-- Stacked account cards (monochrome; VS Code tints activity bar icons) -->
+  <rect x="3" y="4" width="12" height="8.5" rx="2"/>
+  <rect x="6" y="8" width="12" height="8.5" rx="2" fill="none"/>
+  <rect x="9" y="11.5" width="12" height="8.5" rx="2"/>
+  <circle cx="12.5" cy="15.75" r="1.6"/>
+  <path d="M15.5 15h3.5M15.5 17.5h2"/>
+</svg>
