@@ -21,7 +21,11 @@ tests with injected platform values; "Untested" means not executed yet. Update a
 |---|---|---|---|
 | CLI on PATH (dev machine) | 2.1.221 | Probed (`--version`, `--help`, `auth status` on empty folders only) | below verification floor (2.1.317): verification disabled, warning shown |
 | Official extension bundled binary | 2.1.334 | Probed (`--help`) | all gates satisfied |
+| `auth` subcommands exist | 2.1.41 | — | below this `auth status` would be sent as a prompt — never run |
 | Minimum for verification | 2.1.317 | — | refresh-save fix (#95822) |
+| `CLAUDE_CODE_PROJECT_DIR_NAME` honoured | 2.1.234 | — | not used by the extension (diagnostics only) |
+| No IDE auto-install from IDE terminals | 2.1.318 | — | older: optional `CLAUDE_CODE_IDE_SKIP_AUTO_INSTALL=1` |
+| `auth login --console` | 2.1.79 | — | — |
 | `configDirectory` check | 2.1.268 | — | — |
 | `loginExpiresAt` | 2.1.318 | — | — |
 | Cross-project `--resume <id>` | 2.1.223 | — | — |

@@ -46,6 +46,8 @@ same extension host.
 | T19 | Exported test API abused by other extensions | E | TB6 | Test API returned only when the extension runs in the test harness (environment flag set by the test runner) | e2e |
 | T20 | Supply-chain compromise of dependencies | T/E | — | Zero runtime dependencies; pinned dev deps; `npm audit` gate; actions pinned by SHA; secret scan; VSIX content allow-list | CI |
 | T21 | Repudiation of data movement (who imported what) | R | — | Import provenance records in the registry; journals; backups with manifests | sessions tests |
+| T22 | A hostile repository forges `.git` / `gitdir` / `commondir` pointers to pose as a linked worktree of a bound repository and inherit its account | S/E | TB1 | Worktree accepted only with `<common>/worktrees/<id>` layout and a valid back-reference to the folder; `core.worktree` check for separate git dirs; bounded reads; inheritance is opt-in per binding | workspaces security tests |
+| T23 | Git metadata makes Windows resolve a UNC path on an attacker's server (SMB authentication / NTLM hash leak) | I | TB1 | Device paths and UNC paths outside the folder's own `\\server\share` are refused before any file-system access | workspaces security tests |
 
 ## Residual risks (accepted, documented)
 
