@@ -41,7 +41,7 @@ export interface VerificationRecord {
   readonly apiProvider?: string;
   readonly subscriptionType?: string;
   readonly cliVersion?: string;
-  /** Error code when outcome is 'error'. */
+  /** Error code explaining any outcome other than 'authenticated' (e.g. AWM-AUTH-007 for env-override). */
   readonly errorCode?: string;
 }
 

@@ -60,6 +60,8 @@ export const ERROR_DEFINITIONS = {
   'AWM-CFG-006': { category: 'configuration', summary: 'Account not found in the manager.' },
   'AWM-CFG-007': { category: 'configuration', summary: 'Workspace is bound to an account that is not available.', recovery: 'chooseAccount' },
   'AWM-CFG-008': { category: 'configuration', summary: 'Settings change could not be applied.', recovery: 'restoreBackup' },
+  'AWM-CFG-009': { category: 'configuration', summary: 'Workspace binding not found.' },
+  'AWM-CFG-010': { category: 'configuration', summary: 'The workspace already has a binding.', recovery: 'relinkWorkspace' },
   // Compatibility
   'AWM-CMP-001': { category: 'compatibility', summary: 'Claude Code CLI was not found.', recovery: 'installClaude' },
   'AWM-CMP-002': { category: 'compatibility', summary: 'Claude Code CLI version is not supported.', recovery: 'installClaude' },

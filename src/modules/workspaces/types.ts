@@ -1,4 +1,4 @@
-import type { Event } from '../../core/events';
+import type { Disposable, Event } from '../../core/events';
 import type { BindingResolution, GitFingerprint, WorkspaceBindingRecord, WorkspaceDescriptor } from '../../domain/workspace';
 
 export type WorkspaceIdentity =
@@ -29,7 +29,8 @@ export interface AssignOptions {
   readonly applyToWorktrees?: boolean;
 }
 
-export interface WorkspaceBindingService {
+/** Disposable: implementations subscribe to registry changes from other windows. */
+export interface WorkspaceBindingService extends Disposable {
   identify(descriptor: WorkspaceDescriptor): Promise<WorkspaceIdentity>;
   /** Never falls back silently: an unavailable account yields 'account-unavailable'. */
   resolve(descriptor: WorkspaceDescriptor): Promise<BindingResolution>;

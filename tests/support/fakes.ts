@@ -290,9 +290,8 @@ export class FakeExtensionHostEnvironment implements ExtensionHostEnvironmentPor
   get(name: string): string | undefined {
     return this.vars[name];
   }
-  set(name: string, value: string | undefined): void {
-    if (value === undefined) delete this.vars[name];
-    else this.vars[name] = value;
+  snapshot(): Readonly<Record<string, string | undefined>> {
+    return { ...this.vars };
   }
 }
 

@@ -87,13 +87,13 @@ export interface OfficialExtensionPort {
 }
 
 // ------------------------------------------------------------------------------------------------
-// Extension-host environment (experimental per-window GUI mode, isolated in a compatibility adapter)
+// Extension-host environment (READ-ONLY: mutating it was rejected in ADR-0010)
 // ------------------------------------------------------------------------------------------------
 
 export interface ExtensionHostEnvironmentPort {
   get(name: string): string | undefined;
-  /** Sets (string) or removes (undefined) a variable in THIS window's extension-host process only. */
-  set(name: string, value: string | undefined): void;
+  /** Snapshot of the environment this window's extension host inherited (for diagnostics/conflicts). */
+  snapshot(): Readonly<Record<string, string | undefined>>;
 }
 
 // ------------------------------------------------------------------------------------------------

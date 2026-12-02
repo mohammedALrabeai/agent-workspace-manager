@@ -128,6 +128,8 @@ export interface AuthStatusRunner {
   /**
    * Runs `claude auth status --json` for one account. Single-flight: concurrent calls for the same
    * config dir share one process. Throws AWM-CMP-002 when the version lacks safe auth status.
+   * PRECONDITION: a custom config folder must exist (the CLI would create it) — callers check first
+   * (ACCOUNT_ISOLATION_SPECIFICATION R3).
    */
   run(request: AuthStatusRequest): Promise<AuthStatusResult>;
 }
@@ -158,6 +160,11 @@ export interface AccountEnvironment {
 
 export type LoginMethod = 'claudeai' | 'console' | 'sso';
 
+/**
+ * Builds terminal specs; synchronous and version-agnostic. CALLERS must check ClaudeRuntime.capabilities()
+ * first: `authSubcommands` before login (older CLIs would treat "auth login" as a prompt) and
+ * `resumeByTranscriptPath` before a fork.
+ */
 export interface LaunchSpecBuilder {
   /** Interactive Claude Code session in `cwd`. */
   interactive(executable: string, account: ConfigDirRef, label: string, cwd: string): TerminalLaunchSpec;
@@ -239,6 +246,11 @@ export interface TranscriptMetadata {
   readonly entrypoint?: string;
   readonly tag?: string;
   readonly owner?: SessionOwner;
+  /**
+   * Organization ids named by `hybrid-organization` records in the head/tail windows. An import into an
+   * account of a different organization must warn (and Claude Code may refuse to resume it there).
+   */
+  readonly hybridOrganizationUuids?: readonly string[];
   /** False for files without real user/assistant messages (hidden from lists). */
   readonly hasConversation: boolean;
   readonly health: SessionHealth;

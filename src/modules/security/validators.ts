@@ -16,6 +16,11 @@ function invalid(field: string, reason: string): AwmError {
   return new AwmError('AWM-VAL-001', { details: { field, reason } });
 }
 
+/** True when text contains no C0/C1 control characters and no bidi override/isolate/mark characters. */
+export function isSafeDisplayText(value: string): boolean {
+  return !FORBIDDEN_LABEL_CHARS.test(value);
+}
+
 /** Account labels: NFC, trimmed, collapsed whitespace, 1..MAX_LABEL_LENGTH characters, no controls. */
 export function validateLabel(input: string): string {
   const label = input.normalize('NFC').trim().replace(/\s+/g, ' ');

@@ -1,0 +1,11 @@
+#!/usr/bin/env node
+'use strict';
+// POSIX launcher of the FAKE Claude Code CLI (tests only). It must be executable (0755); git may not keep
+// the mode, so tests restore it through fixtureLauncher() in harness.ts.
+const path = require('node:path');
+const { pathToFileURL } = require('node:url');
+
+import(pathToFileURL(path.join(__dirname, 'fake-claude.mjs')).href).catch((error) => {
+  process.stderr.write(`fake-claude: cannot start (${String(error)})\n`);
+  process.exitCode = 98;
+});
