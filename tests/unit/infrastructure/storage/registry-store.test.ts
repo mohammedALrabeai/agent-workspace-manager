@@ -871,17 +871,17 @@ describe('FileRegistryStore.replaceExclusively', () => {
       writeRaw(file, fullRegistry());
       order.push('replaced');
     });
-    // Another window writes while the file is away: it must wait for the lock, not create a new file.
+    // Only once the gap is open (the lock is held): another window writes while the file is away. It
+    // must wait for the lock, not create a new file.
+    await vi.waitFor(() => expect(order).toEqual(['gap']), { timeout: 5_000 });
     const writing = other
       .update(addAccount('99999999-9999-4999-8999-999999999999', 'Another window'))
       .then((saved) => {
         order.push('other-write');
         return saved;
       });
-    // Wait until the gap is open (no fixed delay: the lock may take a while on a busy machine), then
-    // give the other writer ample time to act if it were not held back.
-    await vi.waitFor(() => expect(order).toEqual(['gap']), { timeout: 5_000 });
-    await new Promise((resolve) => setTimeout(resolve, 100));
+    // Ample time for the other writer to act if it were not held back.
+    await new Promise((resolve) => setTimeout(resolve, 150));
     expect(order).toEqual(['gap']);
     expect(fs.existsSync(file)).toBe(false);
     release();

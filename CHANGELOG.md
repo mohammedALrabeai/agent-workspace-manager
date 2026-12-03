@@ -6,8 +6,8 @@ follow Semantic Versioning.
 ## [1.0.0-rc.1] — 2026-12-03 (release candidate, not published)
 
 First release candidate. It becomes 1.0.0 only when the release criteria are met
-(`docs/releases/RELEASE_CRITERIA.md`): manual validation with real accounts, the CI matrix on Windows and
-Linux, and the owner's decisions are still open.
+(`docs/releases/RELEASE_CRITERIA.md`): manual validation with real accounts and the owner's decisions are
+still open.
 
 ### Added
 
@@ -50,4 +50,6 @@ Linux, and the owner's decisions are still open.
 
 ### Known limitations
 
-See README "Known limitations" and `docs/progress/KNOWN_ISSUES.md`. Tested on macOS only so far.
+See README "Known limitations" and `docs/progress/KNOWN_ISSUES.md`. The automated tests, including the
+end-to-end tests in a real VS Code, pass on macOS, Windows and Linux in CI; nothing has been validated yet
+with real Claude Code accounts or by hand on Windows and Linux.
