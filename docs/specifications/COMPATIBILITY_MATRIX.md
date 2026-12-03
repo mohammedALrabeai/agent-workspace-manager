@@ -1,21 +1,21 @@
 # Compatibility Matrix
 
-Version 1.0 · 2026-12-02 · "Tested" means executed by us on that target; "Simulated" means covered by unit
+Version 1.1 · 2026-12-03 · "Tested" means executed by us on that target; "Simulated" means covered by unit
 tests with injected platform values; "Untested" means not executed yet. Update after every batch.
 
 ## Host environments
 
-| Target                                                         | Status                             | Notes                                                                                                                                          |
-| -------------------------------------------------------------- | ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| macOS 26 Apple Silicon (arm64), VS Code 1.148.0                | Tested (unit/integration/security) | development machine                                                                                                                            |
-| macOS Intel                                                    | Untested                           | expected identical (same code paths); CI `macos-latest` covers arm64 only                                                                      |
-| Windows 11                                                     | Simulated                          | junctions, `\\?\` prefixes, case-insensitive env, `.cmd` shims via cmd.exe; real-host tests written but skipped on macOS — CI `windows-latest` |
-| Linux (Ubuntu)                                                 | Simulated                          | case-sensitive paths, `/home` layout; CI `ubuntu-latest` under xvfb                                                                            |
-| VS Code minimum 1.94.0                                         | Untested                           | e2e config pins 1.94.0 (floor of the official extension)                                                                                       |
-| VS Code stable (1.148.0)                                       | Untested in e2e                    | e2e planned (Batch 3)                                                                                                                          |
-| Remote SSH / WSL / Dev Containers / Codespaces                 | Not supported in v1                | detected; read-only notice                                                                                                                     |
-| VS Code for the Web                                            | Not supported                      | no web build                                                                                                                                   |
-| Cursor (VS Code 1.105.1) / Windsurf (Devin Desktop) / VSCodium | Untested                           | not claimed; Open VSX publication later                                                                                                        |
+| Target                                                         | Status                        | Notes                                                                                                   |
+| -------------------------------------------------------------- | ----------------------------- | ------------------------------------------------------------------------------------------------------- |
+| macOS 26 Apple Silicon (arm64), VS Code 1.148.0                | Tested (all suites + e2e)     | development machine and CI `macos-latest`                                                               |
+| macOS Intel                                                    | Untested                      | expected identical (same code paths); CI `macos-latest` covers arm64 only                               |
+| Windows 11                                                     | Tested in CI (automated only) | CI `windows-latest`: all suites and e2e pass; 85 POSIX-only tests skipped; no manual validation (MV-12) |
+| Linux (Ubuntu)                                                 | Tested in CI (automated only) | CI `ubuntu-latest` under xvfb: all suites, e2e and packaging pass; no manual validation (MV-12)         |
+| VS Code minimum 1.94.0                                         | Tested (e2e)                  | 22 end-to-end tests pass on macOS, Windows and Linux                                                    |
+| VS Code stable (1.148.0)                                       | Tested (e2e, 1.149.0)         | 22 end-to-end tests pass on macOS, Windows and Linux                                                    |
+| Remote SSH / WSL / Dev Containers / Codespaces                 | Not supported in v1           | detected; read-only notice                                                                              |
+| VS Code for the Web                                            | Not supported                 | no web build                                                                                            |
+| Cursor (VS Code 1.105.1) / Windsurf (Devin Desktop) / VSCodium | Untested                      | not claimed; Open VSX publication later                                                                 |
 
 ## Claude Code versions
 

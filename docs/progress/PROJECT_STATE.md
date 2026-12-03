@@ -5,19 +5,19 @@
 
 ## Status at a glance
 
-| Phase                            | Status                         | Notes                                                                                                                                           |
-| -------------------------------- | ------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| 00 Discovery & Validation        | Done                           | `docs/research/*.md`; `VSCODE_API_CAPABILITIES.md` was not independently re-verified (its claims are exercised by the end-to-end suite instead) |
-| 01 Project Foundation            | Done                           | toolchain, lint guardrails, CI and release workflows, ADR-0001…0015, contracts                                                                  |
-| 02 Core Infrastructure           | Done                           | fs, process, platform, registry and presence storage, backup, transactions                                                                      |
-| 03–09 Modules                    | Done                           | accounts, authentication, switching and panel, workspaces, sessions, history, backup and recovery, diagnostics                                  |
-| 10 User Experience               | Done                           | 55 commands, 5 views, status bar, walkthrough, English and Arabic (manifest and runtime)                                                        |
-| 11 Security Hardening            | Done for the release candidate | threat model T01–T23, security test project, static invariant tests, adversarial reviews with fixes; no external audit                          |
-| 12 Cross-platform Compatibility  | **macOS only so far**          | Windows and Linux code paths and tests exist; they have never run (no CI run: the repository has no remote yet)                                 |
-| 13 Automated QA                  | Done on macOS                  | unit, integration, security, compatibility and end-to-end suites; see `TEST_REPORT.md`                                                          |
-| 14 User Documentation            | Done, without screenshots      | `docs/user-guide/**` (English), `docs/user-guide/ar/USER_GUIDE.md` (Arabic), `docs/marketplace/**`                                              |
-| 15 Release Candidate             | See `docs/releases/`           | VSIX `agent-workspace-manager-1.0.0-rc.1.vsix`, verification and reports                                                                        |
-| 16 Final Delivery (stable 1.0.0) | **Blocked on the owner**       | manual validation MV-01…MV-12 with real accounts, owner decisions, CI matrix                                                                    |
+| Phase                            | Status                           | Notes                                                                                                                                                              |
+| -------------------------------- | -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 00 Discovery & Validation        | Done                             | `docs/research/*.md`; `VSCODE_API_CAPABILITIES.md` was not independently re-verified (its claims are exercised by the end-to-end suite instead)                    |
+| 01 Project Foundation            | Done                             | toolchain, lint guardrails, CI and release workflows, ADR-0001…0015, contracts                                                                                     |
+| 02 Core Infrastructure           | Done                             | fs, process, platform, registry and presence storage, backup, transactions                                                                                         |
+| 03–09 Modules                    | Done                             | accounts, authentication, switching and panel, workspaces, sessions, history, backup and recovery, diagnostics                                                     |
+| 10 User Experience               | Done                             | 55 commands, 5 views, status bar, walkthrough, English and Arabic (manifest and runtime)                                                                           |
+| 11 Security Hardening            | Done for the release candidate   | threat model T01–T23, security test project, static invariant tests, adversarial reviews with fixes; no external audit                                             |
+| 12 Cross-platform Compatibility  | Automated: macOS, Windows, Linux | CI matrix green on all three (run 47109656783), end-to-end tests included; nothing validated by hand on Windows or Linux (`docs/releases/COMPATIBILITY_REPORT.md`) |
+| 13 Automated QA                  | Done                             | unit, integration, security, compatibility and end-to-end suites; see `TEST_REPORT.md`                                                                             |
+| 14 User Documentation            | Done, without screenshots        | `docs/user-guide/**` (English), `docs/user-guide/ar/USER_GUIDE.md` (Arabic), `docs/marketplace/**`                                                                 |
+| 15 Release Candidate             | See `docs/releases/`             | VSIX `agent-workspace-manager-1.0.0-rc.1.vsix`, verification and reports                                                                                           |
+| 16 Final Delivery (stable 1.0.0) | **Blocked on the owner**         | manual validation MV-01…MV-12 with real accounts, owner decisions, CI matrix                                                                                       |
 
 The build is a **release candidate**. It must not be called stable 1.0.0 and must not be published until
 the items under "Open items needing the owner" are closed (`docs/releases/RELEASE_CRITERIA.md`).
@@ -43,7 +43,7 @@ the items under "Open items needing the owner" are closed (`docs/releases/RELEAS
    owner sign-off pending).
 3. **Per-window GUI isolation** is not claimed: the official panel follows one account per VS Code profile
    (machine-scoped setting; ADR-0010). Terminals are isolated per window.
-4. **Bundle size** is about 495 KiB; the internal target was raised from 400 KiB to 600 KiB because about
+4. **Bundle size** is about 508 KiB; the internal target was raised from 400 KiB to 600 KiB because about
    105 KiB are the interface strings (NFR-PERF-03; the build fails above the budget).
 5. **Task registry** holds fewer than 200 tasks: tasks are listed as they were really planned and done,
    not padded to reach a number.
@@ -73,7 +73,8 @@ the items under "Open items needing the owner" are closed (`docs/releases/RELEAS
 
 - Manual validation MV-01…MV-12 with real, authorized accounts (`docs/research/TECHNICAL_FEASIBILITY.md` §5,
   checklist in `docs/marketplace/PUBLISHING_CHECKLIST.md`). Automated tests never use real accounts.
-- Push the repository to GitHub so that the CI matrix can run on Windows and Linux.
+- Manual check on Windows and Linux (MV-12) before announcing those platforms; CI covers them only
+  with automated tests.
 - Real screenshots for the README and the Marketplace page (`docs/marketplace/MARKETPLACE_LISTING.md`).
 - Approval to publish. Nothing has been published.
 

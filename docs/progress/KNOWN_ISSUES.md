@@ -1,6 +1,6 @@
 # Known Issues and Limitations
 
-Updated 2026-12-02. User-facing limitations come from `docs/research/COMPATIBILITY_LIMITATIONS.md` §7.
+Updated 2026-12-03. User-facing limitations come from `docs/research/COMPATIBILITY_LIMITATIONS.md` §7.
 
 ## Product limitations (by design or upstream)
 
@@ -21,7 +21,7 @@ Updated 2026-12-02. User-facing limitations come from `docs/research/COMPATIBILI
 
 | ID    | Issue                                                                                                                                                                                                                                                       | Status                         |
 | ----- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------ |
-| EI-01 | Windows/Linux real-host tests written but executed only in CI (no CI run yet — repository not pushed)                                                                                                                                                       | Open                           |
+| EI-01 | Windows and Linux are covered by the CI matrix only (all suites and end-to-end tests pass there); 85 POSIX-only tests are skipped on Windows and their guards were not audited; nothing was validated by hand on those platforms (MV-12)                    | Open                           |
 | EI-02 | `VSCODE_API_CAPABILITIES.md` was never re-verified by a separate reviewer; the VS Code APIs the product relies on are exercised by the end-to-end suite on VS Code 1.94.0 and stable instead                                                                | Accepted                       |
 | EI-03 | `--resume <path> --fork-session` minimum version assumed (2.1.317); manual validation MV-06                                                                                                                                                                 | Open                           |
 | EI-04 | Strict terminal environments (accounts different from the window's) recreate VS Code's base environment; extension-contributed variables of other extensions (e.g. the official extension's IDE port) are not applied to those terminals                    | By design (ADR-0010)           |

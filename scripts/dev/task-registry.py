@@ -180,7 +180,10 @@ PH = [
   ('D','Line-ending rules for all platforms (.gitattributes)','.gitattributes'),
   ('D','VS Code 1.94.0 floor: end-to-end suite passes','tests/e2e, TEST_REPORT.md'),
   ('D','Repository pushed to GitHub (private) so that the CI matrix can run','github.com/mohammedALrabeai/agent-workspace-manager'),
-  ('P','CI matrix on macOS, Windows and Linux','TEST_REPORT.md'),
+  ('D','CI matrix green on macOS, Windows and Linux (all suites and end-to-end tests)','run 47109656783, COMPATIBILITY_REPORT.md'),
+  ('D','Test suites made portable to a Windows host (63 first-run failures: 57 test portability, 6 environment, 0 product defects)','commit 1655d6b'),
+  ('D','CI: manual single-platform runs (workflow_dispatch input os)','.github/workflows/ci.yml'),
+  ('T','Audit of the 85 POSIX-only tests skipped on Windows; bigint file identities on NTFS (EI-13)','KNOWN_ISSUES.md'),
   ('T','Manual validation on Windows 11 and Linux (MV-12)','owner'),
  ]),
  ('13', 'Automated QA', [
@@ -202,6 +205,7 @@ PH = [
  ('15', 'Release Candidate', [
   ('D','Production bundle and size budget (508 KiB, budget 600 KiB)','scripts/build.mjs'),
   ('D','VSIX packaging without warnings and content inspection (23 entries)','docs/releases/QA_REPORT.md'),
+  ('D','Manifest icon and gallery banner','package.json'),
   ('D','Clean install, list and uninstall in an isolated VS Code instance','docs/releases/QA_REPORT.md'),
   ('D','Uninstall leaves user data; "Restore Original VS Code Settings" documented and tested','docs/user-guide/INSTALLATION.md'),
   ('X','Upgrade test from an earlier published version (there is no earlier version)','—'),

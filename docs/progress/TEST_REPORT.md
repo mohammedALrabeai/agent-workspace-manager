@@ -3,6 +3,41 @@
 All numbers below were observed in real runs (vitest 4.1.12, Node 24.11.1, macOS 26.5 arm64).
 Windows/Linux-only tests are written but skipped on this host; they run in the CI matrix.
 
+## Run 2026-12-03 16:20 — release candidate 1.0.0-rc.1, final package (commit fd70377)
+
+This entry supersedes the 15:30 entry below for the delivered package: the code changed after it (Windows
+portability work, manifest icon), so the package was rebuilt and every check repeated.
+
+**Development machine (macOS 26.5 arm64, Node 24.11.1), run and read by the integrator**
+
+| Gate                                                                               | Result                                                                                   |
+| ---------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| `npm run verify` (type checks, lint, formatting, all vitest projects, secret scan) | passed: 193 files, **4693 passed**, 7 skipped, 0 failed; secret scan OK (531 files)      |
+| Coverage                                                                           | statements 99.35 %, branches 98.10 %, functions 99.77 %, lines 99.55 %; thresholds met   |
+| End-to-end, VS Code 1.149.0 and 1.94.0                                             | 22 passed each (run on commit 0999e6a; repeated in CI for the later commits)             |
+| Package                                                                            | `agent-workspace-manager-1.0.0-rc.1.vsix`, 227,888 bytes, 23 entries, no `vsce` warnings |
+| Package verification                                                               | `verify-vsix: OK`                                                                        |
+| End-to-end against the content of that file                                        | 22 passed, 0 failed                                                                      |
+| Install / list / uninstall in an isolated VS Code 1.149.0                          | installed as `intshar.agent-workspace-manager@1.0.0-rc.1`, uninstalled cleanly           |
+
+SHA-256 of the delivered file: `203e59ff8ce4f442923a315956cbc9857b08a493b0ed2a33b6e089647ea17dd5`
+
+**CI matrix (GitHub Actions run 47109656783, commit ac1daf3; totals read from the job logs)**
+
+| Platform         | Unit, integration, security, compatibility | Coverage (statements) | End-to-end (stable + 1.94.0) | Other steps                                                   |
+| ---------------- | ------------------------------------------ | --------------------- | ---------------------------- | ------------------------------------------------------------- |
+| `macos-latest`   | 4693 passed, 7 skipped                     | 99.35 %               | 22 + 22 passed               | secret scan, audit, build: passed                             |
+| `ubuntu-latest`  | 4691 passed, 9 skipped                     | 99.35 %               | 22 + 22 passed               | secret scan, audit, build, package, `verify-vsix: OK`: passed |
+| `windows-latest` | 4615 passed, **85 skipped**                | 99.20 %               | 22 + 22 passed               | secret scan, audit, build: passed                             |
+
+The first run on Windows (47104859460) failed with 63 tests in 16 files. All were test-portability or
+environment problems, none a product defect; see `docs/releases/COMPATIBILITY_REPORT.md`. The 85 tests
+skipped on Windows are POSIX-only by their guards; the guards were not audited one by one.
+
+One flaky test was found and fixed in this round: a new registry lock-ordering test raced with the writer
+it meant to hold back (it failed once locally under load and once during the merge run). It now starts
+the second writer only after the lock is held, and passed in repeated runs.
+
 ## Run 2026-12-03 15:30 — release candidate 1.0.0-rc.1 (commit 0999e6a)
 
 Every command below was run on the development machine (macOS 26.5 arm64, Node 24.11.1) and its output

@@ -7,7 +7,7 @@ report: automated tests use a fake Claude Code program and temporary folders onl
 ## Verdict
 
 The build is fit to be a **release candidate**. It is **not** a stable 1.0.0: manual validation with real
-accounts has not been done, and Windows results are recorded in `COMPATIBILITY_REPORT.md`.
+accounts has not been done. Results on Windows and Linux (CI only) are in `COMPATIBILITY_REPORT.md`.
 
 ## Test inventory
 
@@ -27,8 +27,8 @@ accounts has not been done, and Windows results are recorded in `COMPATIBILITY_R
 | TypeScript strict (`tsc --noEmit`, sources and end-to-end tests) | 0 errors                                                                                                                 |
 | ESLint with the security rules                                   | 0 errors                                                                                                                 |
 | Prettier                                                         | clean                                                                                                                    |
-| Unit, integration, security, compatibility                       | 193 files, **4692 passed**, 7 skipped (Windows- or Linux-only), 0 failed                                                 |
-| Coverage                                                         | statements 99.35 %, branches 98.11 %, functions 99.77 %, lines 99.55 % (thresholds: 85 % overall, 90 % critical modules) |
+| Unit, integration, security, compatibility                       | 193 files, **4693 passed**, 7 skipped (Windows- or Linux-only), 0 failed                                                 |
+| Coverage                                                         | statements 99.35 %, branches 98.10 %, functions 99.77 %, lines 99.55 % (thresholds: 85 % overall, 90 % critical modules) |
 | End-to-end on VS Code 1.149.0 (stable)                           | 22 passed, 0 failed                                                                                                      |
 | End-to-end on VS Code 1.94.0 (minimum)                           | 22 passed, 0 failed                                                                                                      |
 | End-to-end against the unpacked VSIX                             | 22 passed, 0 failed                                                                                                      |
@@ -60,7 +60,7 @@ VSIX file only; the published version will be `1.0.0`.
 | End-to-end work         | None in the product; one wrong assertion in a new test                                                       | Test corrected                                        |
 | Packaged end-to-end run | None in the product; the tests had to live inside the unpacked extension folder to observe its notifications | Test set-up corrected                                 |
 | Coverage run under load | One new test depended on a fixed 50 ms delay                                                                 | Test made deterministic                               |
-| First Windows CI run    | See `COMPATIBILITY_REPORT.md`                                                                                | See there                                             |
+| First Windows CI run    | 63 failing tests: 57 not portable, 6 properties of the Windows environment, no product defect                | Tests corrected; CI green on all three platforms      |
 
 ## What was not tested
 
