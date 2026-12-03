@@ -80,6 +80,10 @@ npm run secrets:scan   # credential / personal-data scan
   your own files must be error-free.
 - Tests for `src/<area>/<file>.ts` live in `tests/<project>/<area>/<file>.test.ts`.
 - Never claim a test passed unless you ran it and saw it pass. Never delete or skip failing tests to get green.
+- Before finishing, run `npm run secrets:scan`. Write control and bidirectional characters (U+0000–U+001F,
+  U+200E/F, U+202A–E, U+2066–9) ONLY as `\u` escapes in source and tests — editing tools may otherwise turn
+  your escapes into invisible literal characters ("Trojan Source"). Mark synthetic secrets in test fixtures
+  with a `secret-scan:allow (<reason>)` comment on the same line.
 
 ## Documentation duties
 

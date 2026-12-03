@@ -12,7 +12,7 @@ import { join, relative } from 'node:path';
 
 // Placeholder user names that may appear in synthetic test paths and documentation examples.
 const PLACEHOLDERS =
-  '(?:<|\\$|%|user|username|name|you|me\\b|runner|runneradmin|example|tester|test|someone|alice|bob|jane|john|dev|demo|sample|person|other)';
+  '(?:<|\\$|%|user|username|name|you|me\\b|runner|runneradmin|example|tester|test|someone|alice|bob|jane|john|dev|demo|sample|person|other|linuxbrew)';
 
 const RULES = [
   { id: 'anthropic-api-key', re: /sk-ant-(?:api|admin)\d{2}-[A-Za-z0-9_-]{20,}/ },

@@ -36,7 +36,7 @@ const NOT_BINDABLE: Readonly<Record<Exclude<WorkspaceKind, BindableKind>, NotBin
 
 /** C0/C1 controls and Unicode bidi marks/overrides/isolates ("Trojan Source" spoofing in folder names). */
 // eslint-disable-next-line no-control-regex -- removing control characters is the purpose of this pattern
-const UNSAFE_DISPLAY_CHARACTERS = /[\u0000-\u001f\u007f-\u009f‎‏‪-‮⁦-⁩]/g;
+const UNSAFE_DISPLAY_CHARACTERS = /[\u0000-\u001f\u007f-\u009f\u200e\u200f\u202a-\u202e\u2066-\u2069]/g;
 
 /** `node:path` flavour of a platform (Windows rules on Windows only). */
 export function pathLibrary(platform: PlatformId): nodePath.PlatformPath {

@@ -144,7 +144,7 @@ describe('discovery only looks at names and entry types', () => {
     await mkdir(path.join(claude, 'projects'), { recursive: true });
     await writeFile(
       path.join(claude, '.credentials.json'),
-      '{"claudeAiOauth":{"accessToken":"sk-ant-secret"}}',
+      '{"claudeAiOauth":{"accessToken":"sk-ant-secret"}}', // secret-scan:allow (synthetic credential file that must never be read)
     );
     await writeFile(
       path.join(home, '.claude.json'),

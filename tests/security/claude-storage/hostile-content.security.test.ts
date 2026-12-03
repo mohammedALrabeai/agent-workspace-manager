@@ -93,7 +93,7 @@ describe('hostile JSON keys', () => {
 });
 
 describe('text values are data, length-limited', () => {
-  const hostile = '‮evil⁦\u0000\u001b[31m\r\u0007';
+  const hostile = '\u202eevil\u2066\u0000\u001b[31m\r\u0007';
 
   it('passes control and bidi characters through and cuts titles at 200 code points', async () => {
     const title = `${hostile}${'T'.repeat(1000)}`;
@@ -106,12 +106,12 @@ describe('text values are data, length-limited', () => {
       .lastPrompt(`${hostile}${'L'.repeat(1000)}`);
     const metadata = await readText(builder.text());
     expect(metadata.title).toBe(title.slice(0, 200));
-    expect(metadata.title?.startsWith('‮evil⁦\u0000\u001b[31m')).toBe(true);
+    expect(metadata.title?.startsWith('\u202eevil\u2066\u0000\u001b[31m')).toBe(true);
     expect(metadata.summary).toHaveLength(200);
     expect(metadata.tag).toHaveLength(200);
     expect([...(metadata.firstPrompt ?? '')]).toHaveLength(200);
     expect([...(metadata.lastPrompt ?? '')]).toHaveLength(200);
-    expect(metadata.firstPrompt).toContain('‮evil⁦\u0000');
+    expect(metadata.firstPrompt).toContain('\u202eevil\u2066\u0000');
   });
 
   it('never splits a surrogate pair when cutting', async () => {

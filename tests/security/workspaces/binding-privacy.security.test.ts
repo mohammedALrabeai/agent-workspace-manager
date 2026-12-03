@@ -170,7 +170,7 @@ describe('untrusted windows', () => {
 
 describe('display names', () => {
   it('bidi overrides and control characters in folder names are not stored', async () => {
-    const spoofed = 'invoice‮gpj.exe';
+    const spoofed = 'invoice\u202egpj.exe';
     fs.mkdirSync(at(spoofed));
     const record = await service.assign(folder(at(spoofed)), ACCOUNT);
     expect(record.displayName).toBe('invoicegpj.exe');

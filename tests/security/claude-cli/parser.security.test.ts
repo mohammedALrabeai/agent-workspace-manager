@@ -104,8 +104,8 @@ describe('secrets in unexpected fields never reach the result', () => {
     const output = JSON.stringify({
       loggedIn: true,
       authMethod: 'claude.ai',
-      accessToken: 'sk-ant-oat01-NOT-A-REAL-TOKEN-0123456789',
-      refreshToken: 'sk-ant-ort01-NOT-A-REAL-TOKEN-0123456789',
+      accessToken: 'sk-ant-oat01-NOT-A-REAL-TOKEN-0123456789', // secret-scan:allow (synthetic hostile CLI output)
+      refreshToken: 'sk-ant-ort01-NOT-A-REAL-TOKEN-0123456789', // secret-scan:allow (synthetic hostile CLI output)
       oauthAccount: { emailAddress: 'hidden@example.com' },
       email: 'shown@example.com',
     });

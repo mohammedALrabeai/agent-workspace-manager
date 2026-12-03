@@ -152,7 +152,7 @@ describe('RegistryAccountService edits', () => {
     const writes = h.registry.writes;
     await h.service.rename(ID_A, 'New name');
     expect(h.registry.writes).toBe(writes);
-    await expectCode(h.service.rename(ID_A, 'bad‮name'), 'AWM-VAL-001');
+    await expectCode(h.service.rename(ID_A, 'bad\u202ename'), 'AWM-VAL-001');
     await expectCode(h.service.rename(ID_B, 'Valid'), 'AWM-CFG-006');
   });
 

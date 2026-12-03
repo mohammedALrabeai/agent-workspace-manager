@@ -40,7 +40,7 @@ export const LOGIN_MANAGED_KEY_SOURCE = '/login managed key';
 const MAX_TEXT_LENGTH = 320;
 /** C0/C1 controls and bidi overrides/isolates: such values are dropped, never displayed. */
 // eslint-disable-next-line no-control-regex -- matching control characters is the purpose of this pattern
-const UNSAFE_TEXT = /[\u0000-\u001f\u007f-\u009f‎‏‪-‮⁦-⁩]/;
+const UNSAFE_TEXT = /[\u0000-\u001f\u007f-\u009f\u200e\u200f\u202a-\u202e\u2066-\u2069]/;
 
 export interface AuthStatusContext {
   /** Time of the verification (record timestamp and expiry reference). */
