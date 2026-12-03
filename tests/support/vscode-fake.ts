@@ -67,6 +67,7 @@ export class MarkdownString {
   value: string;
   isTrusted?: boolean | { enabledCommands: string[] };
   supportThemeIcons?: boolean;
+  supportHtml?: boolean;
   constructor(value = '', supportThemeIcons = false) {
     this.value = value;
     this.supportThemeIcons = supportThemeIcons;
@@ -166,27 +167,39 @@ export interface FakeTerminal {
   dispose(): void;
 }
 
+export interface EnvironmentVariableMutatorOptions {
+  applyAtProcessCreation?: boolean;
+  applyAtShellIntegration?: boolean;
+}
+
 class EnvCollection {
   readonly map = new Map<string, { value: string; type: EnvironmentVariableMutatorType }>();
+  /** Mutator options passed to replace/append/prepend (undefined when none were given). */
+  readonly options = new Map<string, EnvironmentVariableMutatorOptions | undefined>();
   persistent = true;
   description: string | MarkdownString | undefined;
-  replace(variable: string, value: string): void {
+  replace(variable: string, value: string, options?: EnvironmentVariableMutatorOptions): void {
     this.map.set(variable, { value, type: EnvironmentVariableMutatorType.Replace });
+    this.options.set(variable, options);
   }
-  append(variable: string, value: string): void {
+  append(variable: string, value: string, options?: EnvironmentVariableMutatorOptions): void {
     this.map.set(variable, { value, type: EnvironmentVariableMutatorType.Append });
+    this.options.set(variable, options);
   }
-  prepend(variable: string, value: string): void {
+  prepend(variable: string, value: string, options?: EnvironmentVariableMutatorOptions): void {
     this.map.set(variable, { value, type: EnvironmentVariableMutatorType.Prepend });
+    this.options.set(variable, options);
   }
   get(variable: string): { value: string; type: EnvironmentVariableMutatorType } | undefined {
     return this.map.get(variable);
   }
   delete(variable: string): void {
     this.map.delete(variable);
+    this.options.delete(variable);
   }
   clear(): void {
     this.map.clear();
+    this.options.clear();
   }
   forEach(cb: (variable: string, mutator: { value: string; type: EnvironmentVariableMutatorType }) => void): void {
     this.map.forEach((m, v) => cb(v, m));
@@ -196,10 +209,29 @@ class EnvCollection {
   }
 }
 
+/** Record of a fake extension; extensionPath/extensionUri exist only when the test provides a path. */
+export interface FakeExtension {
+  id: string;
+  isActive: boolean;
+  packageJSON: Record<string, unknown>;
+  extensionPath?: string;
+  extensionUri?: Uri;
+}
+
+/** Output channel created through window.createOutputChannel (show() calls record preserveFocus). */
+export interface FakeOutputChannelRecord {
+  name: string;
+  options: unknown;
+  shown: Array<boolean | undefined>;
+  disposed: boolean;
+}
+
 function freshState() {
   return {
     settings: new Map<string, ScopedSetting>(),
-    settingWrites: [] as Array<{ key: string; value: unknown; target: ConfigurationTarget }>,
+    /** Per-folder settings: folder fsPath -> full key -> workspaceFolderValue (see fake.setFolderSetting). */
+    folderSettings: new Map<string, Map<string, unknown>>(),
+    settingWrites: [] as Array<{ key: string; value: unknown; target: ConfigurationTarget; folder?: string }>,
     failSettingWrites: false,
     workspaceFolders: undefined as Array<{ uri: Uri; name: string; index: number }> | undefined,
     workspaceFile: undefined as Uri | undefined,
@@ -207,8 +239,10 @@ function freshState() {
     remoteName: undefined as string | undefined,
     uiKind: UIKind.Desktop,
     appName: 'Visual Studio Code',
+    appHost: 'desktop',
     language: 'en',
-    extensions: new Map<string, { id: string; isActive: boolean; packageJSON: Record<string, unknown> }>(),
+    extensions: new Map<string, FakeExtension>(),
+    outputChannels: [] as FakeOutputChannelRecord[],
     commands: new Map<string, (...args: unknown[]) => unknown>(),
     executedCommands: [] as Array<{ command: string; args: unknown[] }>,
     messages: [] as Array<{ level: 'info' | 'warning' | 'error'; message: string; items: string[]; modal: boolean }>,
@@ -224,10 +258,16 @@ function freshState() {
   };
 }
 
+const DEFAULT_VSCODE_VERSION = '1.94.0';
+
+/** `vscode.version` (live binding; change it with fake.setVersion, fake.reset restores the default). */
+export let version = DEFAULT_VSCODE_VERSION;
+
 export const fake = {
   state: freshState(),
   reset(): void {
     this.state = freshState();
+    version = DEFAULT_VSCODE_VERSION;
     onDidChangeConfigurationEmitter.dispose();
     onDidGrantWorkspaceTrustEmitter.dispose();
     onDidChangeWorkspaceFoldersEmitter.dispose();
@@ -248,8 +288,37 @@ export const fake = {
     }));
     this.state.workspaceFile = workspaceFile ? Uri.file(workspaceFile) : undefined;
   },
-  installExtension(id: string, version: string, isActive = false): void {
-    this.state.extensions.set(id.toLowerCase(), { id, isActive, packageJSON: { version } });
+  installExtension(id: string, version: string, isActive = false, extensionPath?: string): void {
+    this.state.extensions.set(id.toLowerCase(), {
+      id,
+      isActive,
+      packageJSON: { version },
+      ...(extensionPath === undefined
+        ? {}
+        : { extensionPath, extensionUri: Uri.file(extensionPath) }),
+    });
+  },
+  /** Sets the workspaceFolderValue of `key` (full key) for one folder (fsPath), or removes it (undefined). */
+  setFolderSetting(folder: string, key: string, value: unknown): void {
+    const values = this.state.folderSettings.get(folder) ?? new Map<string, unknown>();
+    if (value === undefined) values.delete(key);
+    else values.set(key, value);
+    this.state.folderSettings.set(folder, values);
+  },
+  setVersion(value: string): void {
+    version = value;
+  },
+  /** Fires extensions.onDidChange (install, uninstall, enable, disable). */
+  fireExtensionsChange(): void {
+    onDidChangeExtensionsEmitter.fire();
+  },
+  fireWorkspaceFoldersChange(event: unknown = { added: [], removed: [] }): void {
+    onDidChangeWorkspaceFoldersEmitter.fire(event);
+  },
+  /** Trusts the workspace and fires workspace.onDidGrantWorkspaceTrust. */
+  grantWorkspaceTrust(): void {
+    this.state.isTrusted = true;
+    onDidGrantWorkspaceTrustEmitter.fire();
   },
   fireConfigurationChange(affected: string[]): void {
     onDidChangeConfigurationEmitter.fire({
@@ -289,12 +358,26 @@ export const l10n = {
   uri: undefined,
 };
 
-function configuration(section?: string) {
+/** Folder path of a configuration scope (a Uri or a WorkspaceFolder); undefined for no scope. */
+function scopeFolder(scope: unknown): string | undefined {
+  if (scope instanceof Uri) return scope.fsPath;
+  if (typeof scope === 'object' && scope !== null && 'uri' in scope && scope.uri instanceof Uri) {
+    return scope.uri.fsPath;
+  }
+  return undefined;
+}
+
+function configuration(section?: string, scope?: unknown) {
   const full = (key: string) => (section ? `${section}.${key}` : key);
+  const folder = scopeFolder(scope);
+  // A per-folder value (fake.setFolderSetting) wins; otherwise the unscoped workspaceFolderValue applies.
+  const folderValue = (key: string) =>
+    folder === undefined ? undefined : fake.state.folderSettings.get(folder)?.get(full(key));
   return {
     get<T>(key: string, defaultValue?: T): T | undefined {
       const s = fake.state.settings.get(full(key));
-      const v = s?.workspaceFolderValue ?? s?.workspaceValue ?? s?.globalValue ?? s?.defaultValue;
+      const v =
+        folderValue(key) ?? s?.workspaceFolderValue ?? s?.workspaceValue ?? s?.globalValue ?? s?.defaultValue;
       return (v === undefined ? defaultValue : v) as T | undefined;
     },
     has(key: string): boolean {
@@ -307,13 +390,19 @@ function configuration(section?: string) {
         defaultValue: s?.defaultValue as T | undefined,
         globalValue: s?.globalValue as T | undefined,
         workspaceValue: s?.workspaceValue as T | undefined,
-        workspaceFolderValue: s?.workspaceFolderValue as T | undefined,
+        workspaceFolderValue: (folderValue(key) ?? s?.workspaceFolderValue) as T | undefined,
       };
     },
     async update(key: string, value: unknown, target: ConfigurationTarget | boolean = ConfigurationTarget.Workspace) {
       if (fake.state.failSettingWrites) throw new Error('Unable to write settings (fake failure)');
       const t =
         target === true ? ConfigurationTarget.Global : target === false ? ConfigurationTarget.Workspace : target;
+      if (t === ConfigurationTarget.WorkspaceFolder && folder !== undefined) {
+        fake.setFolderSetting(folder, full(key), value);
+        fake.state.settingWrites.push({ key: full(key), value, target: t, folder });
+        fake.fireConfigurationChange([full(key)]);
+        return;
+      }
       const s = { ...(fake.state.settings.get(full(key)) ?? {}) };
       if (t === ConfigurationTarget.Global) s.globalValue = value;
       else if (t === ConfigurationTarget.Workspace) s.workspaceValue = value;
@@ -326,7 +415,7 @@ function configuration(section?: string) {
 }
 
 export const workspace = {
-  getConfiguration: (section?: string) => configuration(section),
+  getConfiguration: (section?: string, scope?: unknown) => configuration(section, scope),
   get workspaceFolders() {
     return fake.state.workspaceFolders;
   },
@@ -365,17 +454,24 @@ export const window = {
   async showTextDocument(_doc: unknown) {
     return undefined;
   },
-  createOutputChannel(_name: string, _options?: unknown) {
+  createOutputChannel(name: string, options?: unknown) {
+    const record: FakeOutputChannelRecord = { name, options, shown: [], disposed: false };
+    fake.state.outputChannels.push(record);
     const append = (level: string) => (line: string) => fake.state.outputLines.push(`${level} ${line}`);
     return {
+      name,
       trace: append('trace'),
       debug: append('debug'),
       info: append('info'),
       warn: append('warn'),
       error: append('error'),
       appendLine: append('line'),
-      show: () => undefined,
-      dispose: () => undefined,
+      show: (preserveFocus?: boolean) => {
+        record.shown.push(preserveFocus);
+      },
+      dispose: () => {
+        record.disposed = true;
+      },
     };
   },
   createStatusBarItem(_idOrAlignment?: unknown, _alignment?: unknown, _priority?: number) {
@@ -473,7 +569,12 @@ export const env = {
   get language() {
     return fake.state.language;
   },
-  appHost: 'desktop',
+  get appHost() {
+    return fake.state.appHost;
+  },
+  set appHost(value: string) {
+    fake.state.appHost = value;
+  },
   machineId: 'fake-machine',
   async openExternal(uri: Uri) {
     fake.state.openedExternal.push(uri.toString());
