@@ -4,19 +4,36 @@
  *  - params are validated before anything executes (absolute paths without ".." segments, required keys,
  *    portable quarantine names; credential files are never copied);
  *  - execute() never replaces anything: occupied destinations fail with AWM-FS-010;
+ *  - copies are crash-safe: the data goes to a temporary sibling (`.<name>.<token>.awm-tmp`, journaled in
+ *    the params), is fsynced and - when the params carry the expected SHA-256 / tree digest - verified,
+ *    and only then published under the final name without replacing anything. A reader never sees a
+ *    partial copy under the final name and a crash leaves at most the temporary entry;
+ *  - a failed execute() takes away what it created itself; when it cannot, its error is marked with
+ *    withResidue so the transaction ends 'failed';
  *  - undo() is idempotent and checks the actual state instead of assuming it, so running it twice, after a
- *    partial earlier undo, or after the user changed things is safe. Undo never deletes user data: copies
- *    are moved into the quarantine, and the only removal is a non-recursive rmdir of an EMPTY directory.
- * Undo raises AWM-FS-010 only for a real conflict it must not resolve on its own (both the original and
- * the moved item exist); the transaction then ends as 'failed' for manual recovery.
+ *    partial earlier undo, after a crash in the middle of execute() or after the user changed things is
+ *    safe. Undo never deletes user data: copies are moved into the quarantine - and only while they still
+ *    are what the step created (journaled digest; for journals of older versions: nothing but bytes of the
+ *    copy's source) - and the only removal is a non-recursive rmdir of an EMPTY directory.
+ * Undo raises AWM-FS-010 for a conflict it must not resolve on its own (both the original and the moved
+ * item exist, or a copy that was changed since); the transaction then ends as 'failed' for manual recovery.
  */
 import * as fsp from 'node:fs/promises';
 import * as path from 'node:path';
 
 import { AwmError, errnoOf, toAwmError } from '../../core/errors';
 import type { Logger } from '../../core/logger';
+import { NodeFilePublisher, type FilePublisher } from '../../infrastructure/fs/file-publish';
 import type { FileStat, FileSystem } from '../../infrastructure/fs/types';
 import { isSensitiveRelativePath } from '../../shared/sensitive-files';
+import {
+  isCopiedEntryName,
+  isFileMadeOfSource,
+  isTemporarySiblingOf,
+  isTreeMadeOfSource,
+  TEMP_NAME_SUFFIX,
+  treeDigest,
+} from './copy-identity';
 import {
   requireAbsolutePath,
   requireSafeName,
@@ -25,7 +42,7 @@ import {
   type QuarantineEntry,
 } from './quarantine';
 import type { ValidatingStepHandler } from './transaction-manager';
-import { STEP_ACTIONS } from './types';
+import { STEP_ACTIONS, withResidue, type UndoContext } from './types';
 
 /** Quarantine label of copies moved aside by the undo of fs.copy-file / fs.copy-dir. */
 export const ROLLBACK_QUARANTINE_LABEL = 'rollback';
@@ -45,6 +62,8 @@ export interface StepHandlerDeps {
    * fs.promises.rmdir. Injectable so failure paths are testable.
    */
   readonly removeEmptyDirectory?: (directory: string) => Promise<void>;
+  /** Publishes finished temporary copies under their final name (default: NodeFilePublisher). */
+  readonly publisher?: FilePublisher;
 }
 
 interface HandlerContext {
@@ -53,6 +72,7 @@ interface HandlerContext {
   readonly logger: Logger;
   readonly platform: NodeJS.Platform;
   readonly removeEmptyDirectory: (directory: string) => Promise<void>;
+  readonly publisher: FilePublisher;
 }
 
 /** Creates one handler per STEP_ACTIONS entry. */
@@ -63,6 +83,7 @@ export function createBuiltInStepHandlers(deps: StepHandlerDeps): readonly Valid
     logger: deps.logger.child('steps'),
     platform: deps.platform ?? process.platform,
     removeEmptyDirectory: deps.removeEmptyDirectory ?? removeEmptyDirectoryNonRecursive,
+    publisher: deps.publisher ?? new NodeFilePublisher(),
   };
   return [
     mkdirHandler(ctx),
@@ -92,8 +113,10 @@ async function removeEmptyDirectoryNonRecursive(directory: string): Promise<void
 interface ParsedHandler<P> {
   readonly parse: (params: StepParams) => P;
   readonly execute: (params: P) => Promise<void>;
-  readonly undo: (params: P) => Promise<void>;
+  readonly undo: (params: P, context: UndoContext) => Promise<void>;
 }
+
+const COMPLETED: UndoContext = { executed: 'completed' };
 
 /** Every entry point parses (validates) the params first, so a bad journal entry never touches the disk. */
 function defineHandler<P>(action: string, handler: ParsedHandler<P>): ValidatingStepHandler {
@@ -103,7 +126,7 @@ function defineHandler<P>(action: string, handler: ParsedHandler<P>): Validating
       handler.parse(params);
     },
     execute: async (params) => handler.execute(handler.parse(params)),
-    undo: async (params) => handler.undo(handler.parse(params)),
+    undo: async (params, context = COMPLETED) => handler.undo(handler.parse(params), context),
   };
 }
 
@@ -140,9 +163,32 @@ function parseFromTo(params: StepParams): FromTo {
   return { from, to };
 }
 
-function parseCopy(params: StepParams): FromTo {
+const SHA256_HEX = /^[0-9a-f]{64}$/;
+
+interface CopyParams extends FromTo {
+  /**
+   * Temporary sibling of `to` the copy is written to first. Callers that run several transactions at once
+   * journal a unique one (temporarySiblingOf); without the param it is `.<name of to>.awm-tmp`.
+   */
+  readonly temp: string;
+  /** Journaled identity of the copy: SHA-256 of the file, or the tree digest of the folder. */
+  readonly expected: string | undefined;
+}
+
+function parseCopy(params: StepParams, expectedKey: 'sha256' | 'tree'): CopyParams {
   const { from, to } = parseFromTo(params);
-  return { from: requireNotSensitive(from, 'from'), to: requireNotSensitive(to, 'to') };
+  requireNotSensitive(from, 'from');
+  requireNotSensitive(to, 'to');
+  const raw = requireParams(params);
+  const temp = Object.hasOwn(raw, 'temp')
+    ? absoluteParam(params, 'temp')
+    : path.join(path.dirname(to), `.${path.basename(to)}${TEMP_NAME_SUFFIX}`);
+  if (!isTemporarySiblingOf(temp, to)) throw invalidParam('temp', 'not-a-temporary-sibling');
+  const expected = Object.hasOwn(raw, expectedKey) ? raw[expectedKey] : undefined;
+  if (expected !== undefined && (typeof expected !== 'string' || !SHA256_HEX.test(expected))) {
+    throw invalidParam(expectedKey, 'not-a-sha256');
+  }
+  return { from, to, temp, expected };
 }
 
 interface LinkParams {
@@ -177,39 +223,10 @@ function undoConflict(action: string): AwmError {
   return new AwmError('AWM-FS-010', { details: { action, reason: 'undo-conflict' } });
 }
 
-/** Undo of a copy: the copy goes to the quarantine (never deleted); nothing there means already undone. */
-async function quarantineIfPresent(ctx: HandlerContext, target: string): Promise<void> {
-  if ((await ctx.fs.lstat(target)) === undefined) return;
-  await ctx.quarantine.moveIn(target, ROLLBACK_QUARANTINE_LABEL);
-}
-
-/**
- * Runs a copy whose destination was verified free. On failure the partial copy (if any) is moved to the
- * quarantine so a retry does not trip over it; a destination that appeared concurrently (AWM-FS-010) is
- * someone else's and is left alone.
- */
-async function copyOrDiscardPartial(
-  ctx: HandlerContext,
-  action: string,
-  to: string,
-  copy: () => Promise<void>,
-): Promise<void> {
-  try {
-    await copy();
-  } catch (error) {
-    const mapped = toAwmError(error, 'AWM-FS-003');
-    if (mapped.code !== 'AWM-FS-010') {
-      try {
-        await quarantineIfPresent(ctx, to);
-      } catch (cleanupError) {
-        ctx.logger.warn('Could not move a partial copy into the quarantine', {
-          action,
-          code: toAwmError(cleanupError).code,
-        });
-      }
-    }
-    throw mapped;
-  }
+function copyChanged(action: string): AwmError {
+  return new AwmError('AWM-FS-010', {
+    details: { action, reason: 'undo-conflict', item: 'not-what-the-step-created' },
+  });
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -289,29 +306,169 @@ function isSameEntry(a: FileStat, b: FileStat): boolean {
 // fs.copy-file / fs.copy-dir — params: from, to
 // ------------------------------------------------------------------------------------------------
 
-function copyFileHandler(ctx: HandlerContext): ValidatingStepHandler {
-  const action = STEP_ACTIONS.copyFile;
-  return defineHandler(action, {
-    parse: (params) => parseCopy(params),
-    execute: async ({ from, to }) => {
-      await requireFree(ctx, to, 'to');
-      await copyOrDiscardPartial(ctx, action, to, () => ctx.fs.copyFile(from, to));
-    },
-    undo: async ({ to }) => quarantineIfPresent(ctx, to),
+/** What differs between copying a file and copying a folder. */
+interface CopyKind {
+  readonly action: string;
+  readonly type: 'file' | 'directory';
+  /** Copies `from` into the free temporary path `temp` and makes the data durable. */
+  readonly copy: (from: string, temp: string) => Promise<void>;
+  /** Journaled identity of an item of this kind (SHA-256 of a file, tree digest of a folder). */
+  readonly digest: (item: string) => Promise<string>;
+  /** Gives the finished temporary item its final name; AWM-FS-010 when that name is taken. */
+  readonly publish: (temp: string, to: string) => Promise<void>;
+  /** True when `item` consists of bytes of the copy's source only (journals without a digest). */
+  readonly madeOfSource: (item: string, info: FileStat, from: string) => Promise<boolean>;
+}
+
+function copyHandler(ctx: HandlerContext, kind: CopyKind, expectedKey: 'sha256' | 'tree') {
+  return defineHandler(kind.action, {
+    parse: (params) => parseCopy(params, expectedKey),
+    execute: (params) => executeCopy(ctx, kind, params),
+    undo: (params, context) => undoCopy(ctx, kind, params, context),
   });
+}
+
+/**
+ * temp copy -> verify -> publish. Both names were free when the step began and the temporary name is
+ * unique to this step, so whatever is at `temp` afterwards is this step's own work; the item at `to` is
+ * this step's only when it is the very entry that was copied (same device and inode).
+ */
+async function executeCopy(ctx: HandlerContext, kind: CopyKind, params: CopyParams): Promise<void> {
+  const temp = params.temp;
+  await requireFree(ctx, params.to, 'to');
+  await requireFree(ctx, temp, 'temp');
+  let created: FileStat | undefined;
+  try {
+    await kind.copy(params.from, temp);
+    created = await ctx.fs.lstat(temp);
+    if (params.expected !== undefined && (await kind.digest(temp)) !== params.expected) {
+      throw new AwmError('AWM-FS-009', {
+        details: { action: kind.action, reason: 'copy-checksum-mismatch' },
+      });
+    }
+    await kind.publish(temp, params.to);
+  } catch (error) {
+    const failure = toAwmError(error, 'AWM-FS-003');
+    try {
+      await takeAwayOwnWork(ctx, temp, params.to, created);
+    } catch (cleanupError) {
+      ctx.logger.error(
+        'A failed copy could not be cleaned up; it is left for recovery',
+        cleanupError,
+        {
+          action: kind.action,
+        },
+      );
+      throw withResidue(failure);
+    }
+    throw failure;
+  }
+}
+
+/** Moves the temporary item, and the published one if it is the same entry, into the quarantine. */
+async function takeAwayOwnWork(
+  ctx: HandlerContext,
+  temp: string,
+  to: string,
+  created: FileStat | undefined,
+): Promise<void> {
+  const unfinished = await ctx.fs.lstat(temp);
+  const identity = created ?? unfinished;
+  const published = await ctx.fs.lstat(to);
+  if (unfinished !== undefined) await ctx.quarantine.moveIn(temp, ROLLBACK_QUARANTINE_LABEL);
+  if (published !== undefined && identity !== undefined && isSameEntry(published, identity)) {
+    await ctx.quarantine.moveIn(to, ROLLBACK_QUARANTINE_LABEL);
+  }
+}
+
+/**
+ * Undo of a copy. The temporary item is the step's own and always goes to the quarantine. The item at `to`
+ * goes there only while it still is what the step created; an item that cannot be shown to be the step's
+ * stays where it is and the undo fails (AWM-FS-010), unless the step was interrupted before publishing -
+ * its temporary item still exists and is a different entry - in which case `to` belongs to someone else.
+ */
+async function undoCopy(
+  ctx: HandlerContext,
+  kind: CopyKind,
+  params: CopyParams,
+  context: UndoContext,
+): Promise<void> {
+  const unfinished = await ctx.fs.lstat(params.temp);
+  const current = await ctx.fs.lstat(params.to);
+  const verdict =
+    current === undefined
+      ? 'absent'
+      : await copyVerdict(ctx, kind, params, current, context, unfinished);
+  if (unfinished !== undefined) {
+    await ctx.quarantine.moveIn(params.temp, ROLLBACK_QUARANTINE_LABEL);
+  }
+  if (verdict === 'changed') throw copyChanged(kind.action);
+  if (verdict === 'own') await ctx.quarantine.moveIn(params.to, ROLLBACK_QUARANTINE_LABEL);
+}
+
+async function copyVerdict(
+  ctx: HandlerContext,
+  kind: CopyKind,
+  params: CopyParams,
+  current: FileStat,
+  context: UndoContext,
+  unfinished: FileStat | undefined,
+): Promise<'own' | 'foreign' | 'changed'> {
+  if (await isWhatTheStepCreated(kind, params, current)) return 'own';
+  if (
+    context.executed === 'interrupted' &&
+    unfinished !== undefined &&
+    !isSameEntry(current, unfinished)
+  ) {
+    ctx.logger.info('Undo left an item alone that the interrupted copy never published', {
+      action: kind.action,
+    });
+    return 'foreign';
+  }
+  ctx.logger.warn('Undo kept a copy that is no longer what the step created', {
+    action: kind.action,
+  });
+  return 'changed';
+}
+
+async function isWhatTheStepCreated(
+  kind: CopyKind,
+  params: CopyParams,
+  current: FileStat,
+): Promise<boolean> {
+  if (current.type !== kind.type) return false;
+  if (params.expected !== undefined) return (await kind.digest(params.to)) === params.expected;
+  return kind.madeOfSource(params.to, current, params.from);
+}
+
+function copyFileHandler(ctx: HandlerContext): ValidatingStepHandler {
+  return copyHandler(
+    ctx,
+    {
+      action: STEP_ACTIONS.copyFile,
+      type: 'file',
+      // The data is fsynced by publish(), right before the file gets its final name.
+      copy: (from, temp) => ctx.fs.copyFile(from, temp),
+      digest: (item) => ctx.fs.sha256File(item),
+      publish: (temp, to) => ctx.publisher.publishFile(temp, to),
+      madeOfSource: (item, info, from) => isFileMadeOfSource(ctx.fs, item, info, from),
+    },
+    'sha256',
+  );
 }
 
 function copyDirHandler(ctx: HandlerContext): ValidatingStepHandler {
   const action = STEP_ACTIONS.copyDir;
-  return defineHandler(action, {
-    parse: (params) => parseCopy(params),
-    execute: async ({ from, to }) => {
-      await requireFree(ctx, to, 'to');
-      await copyOrDiscardPartial(ctx, action, to, async () => {
-        const report = await ctx.fs.copyDir(from, to, {
+  return copyHandler(
+    ctx,
+    {
+      action,
+      type: 'directory',
+      copy: async (from, temp) => {
+        const report = await ctx.fs.copyDir(from, temp, {
           noOverwrite: true,
           // Each segment is checked on the way down, so a sensitive folder is skipped as a whole.
-          filter: (_relativePath, entry) => !isSensitiveRelativePath(entry.name),
+          filter: (_relativePath, entry) => isCopiedEntryName(entry.name),
         });
         if (report.skipped.length > 0) {
           ctx.logger.debug('Directory copy skipped entries (links are never followed)', {
@@ -319,10 +476,24 @@ function copyDirHandler(ctx: HandlerContext): ValidatingStepHandler {
             skipped: report.skipped.length,
           });
         }
-      });
+        await syncTree(ctx, temp);
+      },
+      digest: (item) => treeDigest(ctx.fs, item, { foreignEntries: 'include' }),
+      // A same-folder rename: atomic, and the port refuses an occupied destination.
+      publish: (temp, to) => ctx.fs.rename(temp, to),
+      madeOfSource: (item, _info, from) => isTreeMadeOfSource(ctx.fs, item, from),
     },
-    undo: async ({ to }) => quarantineIfPresent(ctx, to),
-  });
+    'tree',
+  );
+}
+
+/** fsyncs every regular file below `folder` (links are never followed). */
+async function syncTree(ctx: HandlerContext, folder: string): Promise<void> {
+  for (const entry of await ctx.fs.readdir(folder)) {
+    const child = path.join(folder, entry.name);
+    if (entry.type === 'directory') await syncTree(ctx, child);
+    else if (entry.type === 'file') await ctx.publisher.syncFile(child);
+  }
 }
 
 // ------------------------------------------------------------------------------------------------

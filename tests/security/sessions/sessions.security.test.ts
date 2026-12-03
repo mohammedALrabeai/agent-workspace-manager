@@ -15,8 +15,10 @@ import * as path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { encodeProjectDirName } from '../../../src/adapters/claude/storage';
+import { AwmError } from '../../../src/core/errors';
 import type { SessionSummary } from '../../../src/domain/session';
 import type { SessionListResult } from '../../../src/modules/sessions';
+import { INSPECTION_CHUNK_BYTES } from '../../../src/modules/sessions/source-inspection';
 import {
   TranscriptBuilder,
   createSessionSidecarDirs,
@@ -259,10 +261,12 @@ describe('the source account is never modified', () => {
       encodeProjectDirName(app),
       `${own.sessionId}.jsonl`,
     );
-    h.fs.onCall('sha256File', () => writeFile(copied, 'corrupted'), {
-      when: (args) => args[0] === copied,
+    // The copy is corrupted in transit: it is verified (and discarded) under its temporary name.
+    h.fs.onCall('sha256File', (args) => writeFile(String(args[0]), 'corrupted'), {
+      when: (args) => typeof args[0] === 'string' && args[0].endsWith('.awm-tmp'),
     });
     await expectAwmError(h.importService.execute(copyPlan), 'AWM-FS-009');
+    await expect(stat(copied)).rejects.toMatchObject({ code: 'ENOENT' });
     await h.importService.execute(copyPlan);
     expect(await fingerprint(h.a.configDir)).toEqual(before);
   });
@@ -312,6 +316,88 @@ describe('restricted sessions and grants', () => {
     }
     expect(h.terminal.launched).toEqual([]);
     expect(await readdir(h.b.configDir)).toEqual([]);
+  });
+
+  it('finds a limited-retention marker anywhere in a long transcript, not only in its first and last 64 KiB (R5)', async () => {
+    const owner = {
+      accountUuid: testUuid(1, '0a100000'),
+      organizationUuid: testUuid(1, '0a900000'),
+    };
+    const builder = new TranscriptBuilder({ sessionId: testUuid(1), cwd: app })
+      .sessionOwner(owner)
+      .user('q')
+      .assistant('a')
+      .padTo(100 * 1024)
+      // Continued under a limited-retention sign-in: the record sits in the middle of the file.
+      .sessionOwner({ ...owner, restricted: ['ldr'] })
+      .user('q2')
+      .assistant('a2');
+    builder
+      .padTo(260 * 1024)
+      .user('q3')
+      .assistant('a3');
+    const own = await h.write(h.a, builder);
+    expect((await stat(own.file)).size).toBeGreaterThan(256 * 1024);
+    const summary = await h.summaryOf(own);
+    // The listing (head and tail windows only) does not see the marker - the import must.
+    expect((await h.reader.read(own.file, { previews: false })).owner?.restricted).toEqual([]);
+    for (const method of ['fork', 'copy'] as const) {
+      const plan = await h.importService.plan(summary, h.b.id, method);
+      expect(plan.blockers).toEqual(['restricted-session']);
+      await expectAwmError(h.importService.execute(plan), 'AWM-SES-006');
+    }
+    expect(h.terminal.launched).toEqual([]);
+    expect(await readdir(h.b.configDir)).toEqual([]);
+  });
+
+  it('fails closed: a transcript that cannot be read completely is treated as restricted', async () => {
+    const builder = new TranscriptBuilder({ sessionId: testUuid(1), cwd: app })
+      .user('q')
+      .assistant('a');
+    builder.padTo(3 * 1024 * 1024);
+    const own = await h.write(h.a, builder);
+    const summary = await h.summaryOf(own);
+    // The listing reads its two windows; the whole-file pass fails in the middle of the file.
+    h.fs.failOn('readRange', new AwmError('AWM-FS-002', { details: { errno: 'EIO' } }), {
+      when: (args) =>
+        args[0] === own.file && args[2] === INSPECTION_CHUNK_BYTES && Number(args[1]) > 0,
+      times: Number.POSITIVE_INFINITY,
+    });
+    for (const method of ['fork', 'copy'] as const) {
+      const plan = await h.importService.plan(summary, h.b.id, method);
+      expect(plan.blockers).toEqual(['restricted-session']);
+      expect(plan.sourceIdentity).toBeUndefined();
+      await expectAwmError(h.importService.execute(plan), 'AWM-SES-006');
+    }
+    expect(await readdir(h.b.configDir)).toEqual([]);
+  });
+
+  it('fails closed on an ownership record it cannot parse, however long the line is', async () => {
+    const giant = `{"type":"session-owner","restricted":["ldr"],"padding":"${'x'.repeat(400 * 1024)}"}`;
+    const broken = '{"type":"session-owner","restricted":["ldr"]';
+    for (const [n, line] of [giant, broken].entries()) {
+      const builder = new TranscriptBuilder({ sessionId: testUuid(10 + n), cwd: app })
+        .user('q')
+        .assistant('a')
+        .padTo(100 * 1024)
+        .raw(line)
+        .user('q2')
+        .assistant('a2');
+      builder
+        .padTo(700 * 1024)
+        .user('q3')
+        .assistant('a3');
+      const own = await h.write(h.a, builder);
+      const plan = await h.importService.plan(await h.summaryOf(own), h.b.id, 'copy');
+      expect(plan.blockers).toContain('restricted-session');
+    }
+    // The same words inside a message are text (their quotes are escaped), not a record.
+    const quoted = new TranscriptBuilder({ sessionId: testUuid(20), cwd: app })
+      .user('what does {"type":"session-owner","restricted":["ldr"]} mean?')
+      .assistant(`it is a record. ${'y'.repeat(400 * 1024)} {"type":"session-owner"}`);
+    const own = await h.write(h.a, quoted);
+    const plan = await h.importService.plan(await h.summaryOf(own), h.b.id, 'copy');
+    expect(plan.blockers).toEqual([]);
   });
 
   it('honours a grant revoked after the user confirmed the import', async () => {

@@ -120,6 +120,11 @@ function targetFile(sessionId: string, cwd = app): string {
   return path.join(targetProject(cwd), `${sessionId}.jsonl`);
 }
 
+/** True for an fs call whose first argument is a temporary copy (`.<name>.<token>.awm-tmp`). */
+function isTemporaryCopy(args: readonly unknown[]): boolean {
+  return typeof args[0] === 'string' && args[0].endsWith('.awm-tmp');
+}
+
 async function sha256(file: string): Promise<string> {
   return createHash('sha256')
     .update(await readFile(file))
@@ -655,10 +660,24 @@ describe('execute: copy', () => {
       STEP_ACTIONS.copyDir,
       STEP_ACTIONS.copyDir,
       SESSION_STEP_ACTIONS.setTimes,
-      SESSION_STEP_ACTIONS.verifySha256,
       SESSION_STEP_ACTIONS.recordImport,
     ]);
     expect(journal?.steps.some((step) => step.description.includes(h.home))).toBe(false);
+    // Every copy is journaled with the temporary name it is written to and the identity it must have.
+    const copyFile = journal?.steps.find((step) => step.action === STEP_ACTIONS.copyFile);
+    expect(copyFile?.params.sha256).toBe(await sha256(written.file));
+    expect(path.dirname(copyFile?.params.temp ?? '')).toBe(targetProject());
+    expect(path.basename(copyFile?.params.temp ?? '')).toMatch(
+      /^\.[0-9a-f-]{36}\.jsonl\.[0-9a-f-]{36}\.awm-tmp$/,
+    );
+    for (const step of journal?.steps.filter((s) => s.action === STEP_ACTIONS.copyDir) ?? []) {
+      expect(step.params.tree).toMatch(/^[0-9a-f]{64}$/);
+      expect(path.basename(step.params.temp ?? '')).toMatch(/\.awm-tmp$/);
+    }
+    // Nothing temporary is left behind in the target account.
+    expect((await readdir(targetProject())).sort()).toEqual(
+      [written.sessionId, `${written.sessionId}.jsonl`].sort(),
+    );
 
     expect(result).toEqual({
       method: 'copy',
@@ -698,7 +717,6 @@ describe('execute: copy', () => {
       STEP_ACTIONS.copyFile,
       STEP_ACTIONS.copyDir,
       SESSION_STEP_ACTIONS.setTimes,
-      SESSION_STEP_ACTIONS.verifySha256,
       SESSION_STEP_ACTIONS.recordImport,
     ]);
   });
@@ -707,9 +725,16 @@ describe('execute: copy', () => {
     const { written, summary } = await sessionOfA();
     const plan = await h.importService.plan(summary, h.b.id, 'copy');
     const copied = targetFile(written.sessionId);
-    h.fs.onCall('sha256File', () => appendFile(copied, 'tampered\n'), {
-      when: (args) => args[0] === copied,
-    });
+    // The bytes that were written differ from the confirmed ones (a copy corrupted in transit). They are
+    // verified in the temporary file, so the final name is never used.
+    h.fs.onCall(
+      'sha256File',
+      async (args) => {
+        await expect(stat(copied)).rejects.toMatchObject({ code: 'ENOENT' });
+        await appendFile(String(args[0]), 'tampered\n');
+      },
+      { when: isTemporaryCopy },
+    );
     await expectAwmError(h.importService.execute(plan), 'AWM-FS-009');
     expect(await readdir(h.b.configDir)).toEqual([]);
     expect((await h.registry.read()).importRecords).toEqual([]);
@@ -719,6 +744,65 @@ describe('execute: copy', () => {
     const quarantined = (await readdir(rollback)).filter((name) => name !== '.meta');
     expect(quarantined).toHaveLength(1);
     expect(await readFile(path.join(rollback, quarantined[0] ?? ''), 'utf8')).toContain('tampered');
+  });
+
+  it('reports AWM-SES-008 when the source is gone or different once a copy did not verify', async () => {
+    const { written, summary } = await sessionOfA();
+    const plan = await h.importService.plan(summary, h.b.id, 'copy');
+    h.fs.onCall(
+      'sha256File',
+      async (args) => {
+        await appendFile(String(args[0]), 'not what was confirmed\n');
+        await h.remove(written.file);
+      },
+      { when: isTemporaryCopy },
+    );
+    const error = await expectAwmError(h.importService.execute(plan), 'AWM-SES-008');
+    expect(error.details).toEqual({ field: 'transcript', reason: 'changed-after-confirmation' });
+    expect(await readdir(h.b.configDir)).toEqual([]);
+    const [journal] = await h.transactions.list();
+    expect(journal?.status).toBe('rolled-back');
+  });
+
+  it('does not take an unknown device, or a quarantine folder that does not exist yet, for another volume', async () => {
+    const { summary } = await sessionOfA();
+    const unknownDevice = Object.create(h.fs) as typeof h.fs;
+    unknownDevice.stat = async (target: string) => {
+      const info = await h.fs.stat(target);
+      return info === undefined ? undefined : { ...info, dev: 0 };
+    };
+    const blind = service({
+      fs: unknownDevice,
+      quarantineRoot: path.join(h.dataRoot, 'quarantine'),
+    });
+    expect((await blind.plan(summary, h.b.id, 'copy')).blockers).toEqual([]);
+
+    const nowhere = Object.create(h.fs) as typeof h.fs;
+    nowhere.stat = async (target: string) =>
+      target.startsWith(h.dataRoot) || path.dirname(target) === target
+        ? undefined
+        : h.fs.stat(target);
+    const rootless = service({
+      fs: nowhere,
+      quarantineRoot: path.join(h.dataRoot, 'quarantine'),
+    });
+    expect((await rootless.plan(summary, h.b.id, 'copy')).blockers).toEqual([]);
+
+    // The quarantine folder is created on first use: its nearest existing ancestor decides.
+    const fresh = service({ quarantineRoot: path.join(h.dataRoot, 'not', 'yet', 'there') });
+    expect((await fresh.plan(summary, h.b.id, 'copy')).blockers).toEqual([]);
+    const otherVolume = Object.create(h.fs) as typeof h.fs;
+    otherVolume.stat = async (target: string) => {
+      const info = await h.fs.stat(target);
+      return info !== undefined && target.startsWith(h.b.configDir)
+        ? { ...info, dev: info.dev + 1 }
+        : info;
+    };
+    const split = service({ fs: otherVolume, quarantineRoot: h.quarantine.rootPath });
+    expect((await split.plan(summary, h.b.id, 'copy')).blockers).toEqual([
+      'target-on-other-volume',
+    ]);
+    expect((await split.plan(summary, h.b.id, 'fork')).blockers).toEqual([]);
   });
 
   it('rolls the copy back when the provenance record cannot be stored', async () => {
@@ -875,20 +959,66 @@ describe('execute: refusals', () => {
     const { written, summary } = await sessionOfA();
     const fork = await h.importService.plan(summary, h.b.id, 'fork');
     const copy = await h.importService.plan(summary, h.b.id, 'copy');
+    // A plan that does not belong to this request: AWM-VAL-001.
     const stale = async (plan: SessionImportPlan, field: string): Promise<void> => {
       const error = await expectAwmError(h.importService.execute(plan), 'AWM-VAL-001');
       expect(error.details).toEqual({ field, reason: 'stale-plan' });
     };
+    // The conversation is no longer what the user confirmed: AWM-SES-008 (was AWM-VAL-001 'stale-plan').
+    const changed = async (plan: SessionImportPlan, field: string): Promise<void> => {
+      const error = await expectAwmError(h.importService.execute(plan), 'AWM-SES-008');
+      expect(error.details).toEqual({ field, reason: 'changed-after-confirmation' });
+    };
     await stale({ ...fork, sourceAccountId: h.b.id }, 'sourceAccountId');
-    await stale({ ...fork, cwd: h.root }, 'cwd');
-    await stale({ ...copy, copies: [] }, 'copies');
+    await changed({ ...fork, cwd: h.root }, 'cwd');
+    await changed({ ...copy, copies: [] }, 'copies');
     await stale({ ...fork, forkSpec: undefined }, 'forkSpec');
     const spec = fork.forkSpec;
     if (spec === undefined) throw new Error('no fork spec');
     await stale({ ...fork, forkSpec: { ...spec, args: ['--resume', written.file] } }, 'forkSpec');
     await h.touch(written.file, h.clock.now());
-    await stale(fork, 'warnings');
+    await changed(fork, 'warnings');
     expect(h.terminal.launched).toEqual([]);
+  });
+
+  it('binds the consent to the content of the transcript (AWM-SES-008 when it changed)', async () => {
+    const { written, summary } = await sessionOfA();
+    const fork = await h.importService.plan(summary, h.b.id, 'fork');
+    const copy = await h.importService.plan(summary, h.b.id, 'copy');
+    expect(copy.sourceIdentity).toEqual({
+      sizeBytes: (await stat(written.file)).size,
+      mtimeMs: (await stat(written.file)).mtimeMs,
+      sha256: await sha256(written.file),
+    });
+    expect(fork.sourceIdentity?.sha256).toBe(copy.sourceIdentity?.sha256);
+
+    // Same size, same modification time, other content: only the hash can tell.
+    const original = await readFile(written.file, 'utf8');
+    const modified = await stat(written.file);
+    await writeFile(written.file, original.replace('"cwd"', '"cwD"'));
+    await h.touch(written.file, modified.mtime);
+    expect((await stat(written.file)).size).toBe(modified.size);
+    for (const plan of [fork, copy]) {
+      const error = await expectAwmError(h.importService.execute(plan), 'AWM-SES-008');
+      expect(error.details).toEqual({ field: 'transcript', reason: 'changed-after-confirmation' });
+    }
+    expect(h.terminal.launched).toEqual([]);
+    expect(await readdir(h.b.configDir)).toEqual([]);
+    expect(await h.transactions.list()).toEqual([]);
+
+    // A plan without the identity the user confirmed is malformed, not stale.
+    await writeFile(written.file, original);
+    await h.touch(written.file, modified.mtime);
+    const { sourceIdentity: _dropped, ...unbound } = copy;
+    const missing = await expectAwmError(h.importService.execute(unbound), 'AWM-VAL-001');
+    expect(missing.details).toEqual({ field: 'plan.sourceIdentity', reason: 'missing' });
+    const forged = { ...copy, sourceIdentity: { ...copy.sourceIdentity, sha256: 'not-a-hash' } };
+    await expectAwmError(
+      h.importService.execute(forged as unknown as SessionImportPlan),
+      'AWM-VAL-001',
+    );
+    // Unchanged again: the confirmed plan runs.
+    expect((await h.importService.execute(copy)).method).toBe('copy');
   });
 
   it('runs one import of a session into an account at a time', async () => {

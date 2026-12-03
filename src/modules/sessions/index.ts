@@ -29,5 +29,10 @@ export {
   withoutImportRecord,
   type SessionImportStepDeps,
 } from './import-steps';
+export {
+  INSPECTION_CHUNK_BYTES,
+  inspectSourceTranscript,
+  type SourceInspection,
+} from './source-inspection';
 export { CwdMatcher, isSamePath, isWithinFolder, resolvePath } from './cwd-match';
 export { IN_USE_WINDOW_MS, isRecentlyModified } from './session-checks';

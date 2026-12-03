@@ -4,10 +4,11 @@
 // (.vscode-test.mjs) removes them for the test instances as well, so `npx vscode-test` stays safe;
 // this wrapper is the second line of defence and what `npm run test:e2e` uses.
 //   node scripts/e2e/run.mjs [vscode-test arguments, e.g. --label minimum]
+//   node scripts/e2e/run.mjs --vsix <file.vsix>   run the tests against the content of a package
 import { spawn } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
-import { REPO_ROOT, sanitizedEnvironment } from './prepare.mjs';
+import { PACKAGED_VSIX_VARIABLE, REPO_ROOT, sanitizedEnvironment } from './prepare.mjs';
 
 function testCliEntry() {
   const packageDir = path.join(REPO_ROOT, 'node_modules', '@vscode', 'test-cli');
@@ -20,9 +21,24 @@ function testCliEntry() {
   return path.join(packageDir, bin);
 }
 
-const child = spawn(process.execPath, [testCliEntry(), ...process.argv.slice(2)], {
+/** `--vsix <file>` selects the "packaged" configuration: the tests run against that package's content. */
+function packagedRun(args) {
+  const index = args.indexOf('--vsix');
+  if (index === -1) return { args, env: {} };
+  const file = args[index + 1];
+  if (file === undefined || !existsSync(path.resolve(file))) {
+    throw new Error('usage: node scripts/e2e/run.mjs --vsix <existing file.vsix>');
+  }
+  return {
+    args: [...args.slice(0, index), ...args.slice(index + 2), '--label', 'packaged'],
+    env: { [PACKAGED_VSIX_VARIABLE]: path.resolve(file) },
+  };
+}
+
+const run = packagedRun(process.argv.slice(2));
+const child = spawn(process.execPath, [testCliEntry(), ...run.args], {
   cwd: REPO_ROOT,
-  env: sanitizedEnvironment(),
+  env: { ...sanitizedEnvironment(), ...run.env },
   stdio: 'inherit',
 });
 

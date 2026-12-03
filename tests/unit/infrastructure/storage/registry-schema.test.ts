@@ -709,6 +709,53 @@ describe('validateRegistry: repairs and findings reported as warnings', () => {
   });
 });
 
+describe('validateRegistry: content of a newer build (unknownContent: refuse)', () => {
+  const refuse = { platform: POSIX, unknownContent: 'refuse' } as const;
+
+  it('accepts a document with only known content', () => {
+    expect(validateRegistry(fullRegistry(POSIX), refuse).warnings).toEqual([]);
+  });
+
+  it('reports unknown fields as a newer schema instead of dropping them', () => {
+    const error = catchAwmError(
+      () => validateRegistry(edited(['preferences.theme', 'dark'], ['extra', 1]), refuse),
+      'AWM-CFG-004',
+    );
+    expect(registryProblemOf(error)).toBe('newer-schema');
+    expect(error.details).toMatchObject({
+      unknownContent: true,
+      unknownFields: 2,
+      unknownValues: 0,
+      schemaVersion: 1,
+      supportedSchemaVersion: 1,
+    });
+  });
+
+  it('reports unknown enum values as a newer schema and names the field, never the value', () => {
+    const error = catchAwmError(
+      () => validateRegistry(edited(['accounts[0].color', 'ultraviolet']), refuse),
+      'AWM-CFG-004',
+    );
+    expect(registryProblemOf(error)).toBe('newer-schema');
+    expect(error.details).toMatchObject({ unknownValues: 1, field: 'accounts[0].color' });
+    expect(JSON.stringify(error.details)).not.toContain('ultraviolet');
+  });
+
+  it('keeps a document with any other problem invalid, also next to unknown content', () => {
+    const error = catchAwmError(
+      () => validateRegistry(edited(['extra', 1], ['accounts[0].label', 7]), refuse),
+      'AWM-CFG-004',
+    );
+    expect(registryProblemOf(error)).toBe('invalid');
+  });
+
+  it('still drops unknown fields by default (mutation results)', () => {
+    const { document, warnings } = validateRegistry(edited(['extra', 1]), { platform: POSIX });
+    expect(warnings).toEqual(['extra: unknown field dropped']);
+    expect(document).not.toHaveProperty('extra');
+  });
+});
+
 describe('validateRegistry: platform path rules', () => {
   function configDirProblem(value: string, platform: NodeJS.Platform): unknown {
     const document = mutableCopy(fullRegistry(platform));

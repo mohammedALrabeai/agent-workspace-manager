@@ -1,10 +1,13 @@
+import { createHash } from 'node:crypto';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 
 import { AwmError } from '../../../../src/core/errors';
+import { NodeFilePublisher } from '../../../../src/infrastructure/fs/file-publish';
 import { NodeFileSystem } from '../../../../src/infrastructure/fs/node-file-system';
 import type { FileStat } from '../../../../src/infrastructure/fs/types';
+import { treeDigest } from '../../../../src/modules/recovery/copy-identity';
 import { Quarantine } from '../../../../src/modules/recovery/quarantine';
 import {
   createBuiltInStepHandlers,
@@ -12,7 +15,7 @@ import {
   STEP_QUARANTINE_LABEL,
 } from '../../../../src/modules/recovery/step-handlers';
 import type { ValidatingStepHandler } from '../../../../src/modules/recovery/transaction-manager';
-import { STEP_ACTIONS } from '../../../../src/modules/recovery/types';
+import { STEP_ACTIONS, leftResidue } from '../../../../src/modules/recovery/types';
 import {
   errnoError,
   expectAwmError,
@@ -325,16 +328,29 @@ describe(STEP_ACTIONS.copyFile, () => {
     expect(quarantinedNames(rollbackDir)).toHaveLength(1);
   });
 
-  it('moves a partial copy into the quarantine when the copy fails', async () => {
+  it('moves a partial copy into the quarantine when the copy fails; the final name is never used', async () => {
     const { fs: fsys, handler, rollbackDir } = setup();
     const from = path.join(tmp(), 'big.bin');
     const to = path.join(tmp(), 'copy.bin');
     writeFile(from, 'complete content');
+    let partialAt = '';
     fsys.failOn('copyFile', new AwmError('AWM-FS-003', { details: { errno: 'ENOSPC' } }), {
-      before: () => writeFile(to, 'compl'),
+      before: (args) => {
+        partialAt = String(args[1]);
+        writeFile(partialAt, 'compl');
+        expect(exists(to)).toBe(false);
+      },
     });
-    await expectAwmError(handler(STEP_ACTIONS.copyFile).execute({ from, to }), 'AWM-FS-003');
+    const error = await expectAwmError(
+      handler(STEP_ACTIONS.copyFile).execute({ from, to }),
+      'AWM-FS-003',
+    );
+    expect(leftResidue(error)).toBe(false);
+    expect(partialAt).toBe(path.join(tmp(), '.copy.bin.awm-tmp'));
     expect(exists(to)).toBe(false);
+    expect(exists(partialAt)).toBe(false);
+    const [name] = quarantinedNames(rollbackDir);
+    expect(readFile(path.join(rollbackDir, name ?? ''))).toBe('compl');
     expect(quarantinedNames(rollbackDir)).toHaveLength(1);
   });
 
@@ -349,16 +365,25 @@ describe(STEP_ACTIONS.copyFile, () => {
     expect(quarantinedNames(rollbackDir)).toEqual([]);
   });
 
-  it('reports the copy error even when the cleanup fails as well', async () => {
+  it('reports the copy error and marks it as leaving something behind when the cleanup fails as well', async () => {
     const { fs: fsys, handler, log } = setup();
     const from = path.join(tmp(), 'a.txt');
     const to = path.join(tmp(), 'b.txt');
+    const temp = path.join(tmp(), '.b.txt.awm-tmp');
     writeFile(from, 'a');
-    fsys.failOn('copyFile', new Error('disk on fire'), { before: () => writeFile(to, 'partial') });
+    fsys.failOn('copyFile', new Error('disk on fire'), {
+      before: () => writeFile(temp, 'partial'),
+    });
     fsys.failOn('rename', new AwmError('AWM-PERM-001'));
-    await expectAwmError(handler(STEP_ACTIONS.copyFile).execute({ from, to }), 'AWM-FS-003');
-    expect(log.text()).toContain('Could not move a partial copy into the quarantine');
-    expect(readFile(to)).toBe('partial');
+    const error = await expectAwmError(
+      handler(STEP_ACTIONS.copyFile).execute({ from, to }),
+      'AWM-FS-003',
+    );
+    // F4: the transaction manager must not call this journal rolled back.
+    expect(leftResidue(error)).toBe(true);
+    expect(log.text()).toContain('A failed copy could not be cleaned up');
+    expect(readFile(temp)).toBe('partial');
+    expect(exists(to)).toBe(false);
   });
 });
 
@@ -408,11 +433,341 @@ describe(STEP_ACTIONS.copyDir, () => {
     writeFile(path.join(from, 'a.txt'), 'a');
     const to = path.join(tmp(), 'dst');
     fsys.failOn('copyDir', new AwmError('AWM-FS-003'), {
-      before: () => writeFile(path.join(to, 'a.txt'), 'a'),
+      before: (args) => writeFile(path.join(String(args[1]), 'a.txt'), 'a'),
     });
     await expectAwmError(handler(STEP_ACTIONS.copyDir).execute({ from, to }), 'AWM-FS-003');
     expect(exists(to)).toBe(false);
+    expect(exists(path.join(tmp(), '.dst.awm-tmp'))).toBe(false);
     expect(quarantinedNames(rollbackDir)).toHaveLength(1);
+  });
+});
+
+describe('copies are written to a temporary sibling, verified and published without replacing', () => {
+  const sha = (text: string): string => createHash('sha256').update(text).digest('hex');
+  const INTERRUPTED = { executed: 'interrupted' } as const;
+  const COMPLETED = { executed: 'completed' } as const;
+
+  function fileCase(): { from: string; to: string; temp: string } {
+    const from = path.join(tmp(), 'source', 'session.jsonl');
+    const to = path.join(tmp(), 'target', 'session.jsonl');
+    writeFile(from, 'line 1\nline 2\n');
+    fs.mkdirSync(path.dirname(to), { recursive: true });
+    return { from, to, temp: path.join(tmp(), 'target', '.session.jsonl.tok-12345678.awm-tmp') };
+  }
+
+  it('validates the temporary name and the journaled digest before anything touches the disk', () => {
+    const { handler } = setup();
+    const { from, to, temp } = fileCase();
+    const reasonOf = (action: string, params: Record<string, string>): unknown => {
+      try {
+        handler(action).validate(params);
+      } catch (error) {
+        return `${String((error as AwmError).details.field)}:${String((error as AwmError).details.reason)}`;
+      }
+      return 'valid';
+    };
+    expect(reasonOf(STEP_ACTIONS.copyFile, { from, to, temp, sha256: sha('x') })).toBe('valid');
+    expect(reasonOf(STEP_ACTIONS.copyFile, { from, to })).toBe('valid');
+    // Not next to the destination, not a temporary name, or the destination itself.
+    for (const bad of [
+      path.join(tmp(), 'elsewhere', '.session.jsonl.tok.awm-tmp'),
+      path.join(tmp(), 'target', 'other.jsonl'),
+      path.join(tmp(), 'target', 'session.awm-tmp'),
+      to,
+    ]) {
+      expect(reasonOf(STEP_ACTIONS.copyFile, { from, to, temp: bad })).toBe(
+        'temp:not-a-temporary-sibling',
+      );
+    }
+    expect(reasonOf(STEP_ACTIONS.copyFile, { from, to, temp: 'relative.awm-tmp' })).toBe(
+      'temp:not-absolute',
+    );
+    expect(reasonOf(STEP_ACTIONS.copyFile, { from, to, sha256: 'ABC' })).toBe(
+      'sha256:not-a-sha256',
+    );
+    expect(reasonOf(STEP_ACTIONS.copyDir, { from, to, tree: 'xyz' })).toBe('tree:not-a-sha256');
+  });
+
+  it('shows the final name only when the complete, verified file is there', async () => {
+    const { fs: fsys, handler } = setup();
+    const { from, to, temp } = fileCase();
+    const seen: string[] = [];
+    fsys.onCall('sha256File', () => {
+      seen.push(`temp:${readFile(temp)}`, `final:${String(exists(to))}`);
+    });
+    await handler(STEP_ACTIONS.copyFile).execute({
+      from,
+      to,
+      temp,
+      sha256: sha('line 1\nline 2\n'),
+    });
+    expect(seen).toEqual(['temp:line 1\nline 2\n', 'final:false']);
+    expect(readFile(to)).toBe('line 1\nline 2\n');
+    expect(fs.readdirSync(path.dirname(to))).toEqual(['session.jsonl']);
+    if (!isWindowsHost) expect(fs.statSync(to).nlink).toBe(1);
+  });
+
+  it('refuses to publish bytes that differ from the journaled SHA-256 (AWM-FS-009) and moves them aside', async () => {
+    const { handler, rollbackDir } = setup();
+    const { from, to, temp } = fileCase();
+    const error = await expectAwmError(
+      handler(STEP_ACTIONS.copyFile).execute({ from, to, temp, sha256: sha('something else') }),
+      'AWM-FS-009',
+    );
+    expect(error.details).toMatchObject({ reason: 'copy-checksum-mismatch' });
+    expect(leftResidue(error)).toBe(false);
+    expect(fs.readdirSync(path.dirname(to))).toEqual([]);
+    expect(quarantinedNames(rollbackDir)).toHaveLength(1);
+  });
+
+  it('never replaces a file that appears under the final name while the copy is written', async () => {
+    const { fs: fsys, handler, rollbackDir } = setup();
+    const { from, to, temp } = fileCase();
+    fsys.onCall('sha256File', () => writeFile(to, 'theirs'));
+    await expectAwmError(
+      handler(STEP_ACTIONS.copyFile).execute({ from, to, temp, sha256: sha('line 1\nline 2\n') }),
+      'AWM-FS-010',
+    );
+    expect(readFile(to)).toBe('theirs');
+    expect(exists(temp)).toBe(false);
+    // Only this step's own temporary file was moved aside.
+    const [name] = quarantinedNames(rollbackDir);
+    expect(readFile(path.join(rollbackDir, name ?? ''))).toBe('line 1\nline 2\n');
+    expect(quarantinedNames(rollbackDir)).toHaveLength(1);
+  });
+
+  it('takes the published file away again when publishing fails after the name was given', async () => {
+    const fsys = new FaultyFileSystem(new NodeFileSystem());
+    const log = memoryLogger();
+    const quarantine = new Quarantine({
+      fs: fsys,
+      clock: testClock(),
+      ids: sequentialIds(),
+      dataRoot: path.join(tmp(), 'data'),
+      logger: log.logger,
+    });
+    const real = new NodeFilePublisher();
+    const [copy] = createBuiltInStepHandlers({
+      fs: fsys,
+      quarantine,
+      logger: log.logger,
+      publisher: {
+        syncFile: (file) => real.syncFile(file),
+        // The name is given (hard link), then removing the temporary name fails.
+        publishFile: async (temp, destination) => {
+          fs.linkSync(temp, destination);
+          throw new AwmError('AWM-FS-003', { details: { errno: 'EIO' } });
+        },
+      },
+    }).filter((h) => h.action === STEP_ACTIONS.copyFile);
+    const { from, to, temp } = fileCase();
+    await expectAwmError(copy?.execute({ from, to, temp }) ?? Promise.resolve(), 'AWM-FS-003');
+    expect(fs.readdirSync(path.dirname(to))).toEqual([]);
+    expect(
+      quarantinedNames(path.join(quarantine.rootPath, ROLLBACK_QUARANTINE_LABEL)),
+    ).toHaveLength(2);
+  });
+
+  describe('undo of fs.copy-file', () => {
+    it('moves an unfinished temporary file to the quarantine (interrupted step)', async () => {
+      const { handler, rollbackDir } = setup();
+      const { from, to, temp } = fileCase();
+      writeFile(temp, 'line 1\nli');
+      await handler(STEP_ACTIONS.copyFile).undo({ from, to, temp, sha256: sha('x') }, INTERRUPTED);
+      expect(fs.readdirSync(path.dirname(to))).toEqual([]);
+      expect(quarantinedNames(rollbackDir)).toHaveLength(1);
+      // Nothing left: a second undo is a no-op.
+      await handler(STEP_ACTIONS.copyFile).undo({ from, to, temp, sha256: sha('x') }, INTERRUPTED);
+      expect(quarantinedNames(rollbackDir)).toHaveLength(1);
+    });
+
+    it('moves the copy to the quarantine only while it has the journaled SHA-256 (F6)', async () => {
+      const { handler, rollbackDir } = setup();
+      const { from, to, temp } = fileCase();
+      const params = { from, to, temp, sha256: sha('line 1\nline 2\n') };
+      await handler(STEP_ACTIONS.copyFile).execute(params);
+      fs.appendFileSync(to, 'line 3, written by the target account\n');
+
+      for (const context of [COMPLETED, INTERRUPTED]) {
+        const error = await expectAwmError(
+          handler(STEP_ACTIONS.copyFile).undo(params, context),
+          'AWM-FS-010',
+        );
+        expect(error.details).toMatchObject({ reason: 'undo-conflict' });
+      }
+      expect(readFile(to)).toContain('written by the target account');
+      expect(quarantinedNames(rollbackDir)).toEqual([]);
+
+      fs.writeFileSync(to, 'line 1\nline 2\n');
+      await handler(STEP_ACTIONS.copyFile).undo(params);
+      expect(exists(to)).toBe(false);
+      expect(quarantinedNames(rollbackDir)).toHaveLength(1);
+    });
+
+    it('refuses a directory or link that took the place of the copy', async () => {
+      const { handler } = setup();
+      const { from, to, temp } = fileCase();
+      fs.mkdirSync(to);
+      await expectAwmError(
+        handler(STEP_ACTIONS.copyFile).undo({ from, to, temp, sha256: sha('x') }),
+        'AWM-FS-010',
+      );
+      expect(fs.statSync(to).isDirectory()).toBe(true);
+    });
+
+    it('leaves a foreign file under the final name alone while the temporary file still exists', async () => {
+      const { handler, rollbackDir, log } = setup();
+      const { from, to, temp } = fileCase();
+      writeFile(temp, 'line 1\n');
+      writeFile(to, 'not ours');
+      const params = { from, to, temp, sha256: sha('line 1\nline 2\n') };
+      await handler(STEP_ACTIONS.copyFile).undo(params, INTERRUPTED);
+      expect(readFile(to)).toBe('not ours');
+      expect(exists(temp)).toBe(false);
+      expect(quarantinedNames(rollbackDir)).toHaveLength(1);
+      expect(log.text()).toContain('never published');
+    });
+
+    posixIt(
+      'takes both names when the process died between the link and removing the temporary name',
+      async () => {
+        const { handler, rollbackDir } = setup();
+        const { from, to, temp } = fileCase();
+        writeFile(temp, 'line 1\nline 2\n');
+        fs.linkSync(temp, to);
+        const params = { from, to, temp, sha256: sha('line 1\nline 2\n') };
+        await handler(STEP_ACTIONS.copyFile).undo(params, INTERRUPTED);
+        expect(fs.readdirSync(path.dirname(to))).toEqual([]);
+        expect(quarantinedNames(rollbackDir)).toHaveLength(2);
+      },
+    );
+
+    it('without a journaled digest (older journals) accepts only bytes of the source: the copy or a prefix of it', async () => {
+      const { handler, rollbackDir } = setup();
+      const { from, to } = fileCase();
+      const undo = (): Promise<void> =>
+        handler(STEP_ACTIONS.copyFile).undo({ from, to }, INTERRUPTED);
+
+      writeFile(to, 'line 1\nli'); // an interrupted in-place copy
+      await undo();
+      expect(exists(to)).toBe(false);
+
+      writeFile(to, 'line 1\nline 2\n'); // the complete copy
+      await undo();
+      expect(exists(to)).toBe(false);
+      expect(quarantinedNames(rollbackDir)).toHaveLength(2);
+
+      for (const foreign of ['line 1\nLINE 2\n', 'line 1\nline 2\nline 3\n', 'x']) {
+        writeFile(to, foreign);
+        await expectAwmError(undo(), 'AWM-FS-010');
+        expect(readFile(to)).toBe(foreign);
+      }
+      fs.rmSync(from);
+      writeFile(to, 'line 1\n');
+      await expectAwmError(undo(), 'AWM-FS-010');
+      expect(quarantinedNames(rollbackDir)).toHaveLength(2);
+    });
+  });
+
+  describe('fs.copy-dir', () => {
+    function dirCase(): { from: string; to: string; temp: string } {
+      const from = path.join(tmp(), 'source', 'subagents');
+      writeFile(path.join(from, 'agent-1.jsonl'), 'one\n');
+      writeFile(path.join(from, 'nested', 'agent-2.jsonl'), 'two\n');
+      const to = path.join(tmp(), 'target', 'subagents');
+      fs.mkdirSync(path.dirname(to), { recursive: true });
+      return { from, to, temp: path.join(tmp(), 'target', '.subagents.tok-12345678.awm-tmp') };
+    }
+    const digestOf = (root: string, foreignEntries: 'skip' | 'include'): Promise<string> =>
+      treeDigest(new NodeFileSystem(), root, { foreignEntries });
+
+    it('copies into the temporary folder, verifies its digest and publishes it by a rename', async () => {
+      const { fs: fsys, handler } = setup();
+      const { from, to, temp } = dirCase();
+      const tree = await digestOf(from, 'skip');
+      let finalDuringCopy = true;
+      fsys.onCall('copyDir', (args) => {
+        expect(args[1]).toBe(temp);
+        finalDuringCopy = exists(to);
+      });
+      await handler(STEP_ACTIONS.copyDir).execute({ from, to, temp, tree });
+      expect(finalDuringCopy).toBe(false);
+      expect(listTree(to)).toEqual(['agent-1.jsonl', 'nested/', 'nested/agent-2.jsonl']);
+      expect(fs.readdirSync(path.dirname(to))).toEqual(['subagents']);
+      expect(await digestOf(to, 'include')).toBe(tree);
+    });
+
+    it('refuses to publish a folder that differs from the journaled digest', async () => {
+      const { fs: fsys, handler, rollbackDir } = setup();
+      const { from, to, temp } = dirCase();
+      const tree = await digestOf(from, 'skip');
+      // The source changes while it is copied.
+      fsys.onCall('copyDir', () => writeFile(path.join(from, 'agent-3.jsonl'), 'late\n'));
+      await expectAwmError(
+        handler(STEP_ACTIONS.copyDir).execute({ from, to, temp, tree }),
+        'AWM-FS-009',
+      );
+      expect(fs.readdirSync(path.dirname(to))).toEqual([]);
+      expect(quarantinedNames(rollbackDir)).toHaveLength(1);
+    });
+
+    it('undo moves the unfinished temporary folder and - only while unchanged - the published folder', async () => {
+      const { handler, rollbackDir } = setup();
+      const { from, to, temp } = dirCase();
+      const params = { from, to, temp, tree: await digestOf(from, 'skip') };
+      await handler(STEP_ACTIONS.copyDir).execute(params);
+
+      writeFile(path.join(to, 'agent-9.jsonl'), 'added by the target account\n');
+      await expectAwmError(handler(STEP_ACTIONS.copyDir).undo(params), 'AWM-FS-010');
+      expect(readFile(path.join(to, 'agent-9.jsonl'))).toContain('added by the target account');
+      fs.rmSync(path.join(to, 'agent-9.jsonl'));
+
+      if (!isWindowsHost) {
+        // A link inside the copy is not something the step created either.
+        fs.symlinkSync(from, path.join(to, 'link'), 'dir');
+        await expectAwmError(handler(STEP_ACTIONS.copyDir).undo(params), 'AWM-FS-010');
+        fs.unlinkSync(path.join(to, 'link'));
+      }
+
+      writeFile(path.join(temp, 'agent-1.jsonl'), 'o');
+      await handler(STEP_ACTIONS.copyDir).undo(params, INTERRUPTED);
+      expect(fs.readdirSync(path.dirname(to))).toEqual([]);
+      expect(quarantinedNames(rollbackDir)).toHaveLength(2);
+    });
+
+    it('without a journaled digest (older journals) accepts only a folder made of parts of the source', async () => {
+      const { handler, rollbackDir } = setup();
+      const { from, to } = dirCase();
+      const undo = (): Promise<void> =>
+        handler(STEP_ACTIONS.copyDir).undo({ from, to }, INTERRUPTED);
+
+      // An interrupted in-place copy: one file complete, one cut off, one not yet there.
+      writeFile(path.join(to, 'agent-1.jsonl'), 'one\n');
+      writeFile(path.join(to, 'nested', 'agent-2.jsonl'), 'tw');
+      await undo();
+      expect(exists(to)).toBe(false);
+      expect(quarantinedNames(rollbackDir)).toHaveLength(1);
+
+      for (const [file, content] of [
+        ['agent-1.jsonl', 'ONE\n'],
+        ['unknown.jsonl', 'one\n'],
+        ['nested/agent-2.jsonl/deeper.txt', 'x'],
+      ] as const) {
+        writeFile(path.join(to, file), content);
+        await expectAwmError(undo(), 'AWM-FS-010');
+        expect(exists(to)).toBe(true);
+        fs.rmSync(to, { recursive: true });
+      }
+      if (!isWindowsHost) {
+        fs.mkdirSync(to);
+        fs.symlinkSync(from, path.join(to, 'nested'), 'dir');
+        await expectAwmError(undo(), 'AWM-FS-010');
+        fs.rmSync(to, { recursive: true });
+      }
+      writeFile(path.join(to, 'agent-1.jsonl'), 'one\n');
+      fs.rmSync(from, { recursive: true });
+      await expectAwmError(undo(), 'AWM-FS-010');
+    });
   });
 });
 

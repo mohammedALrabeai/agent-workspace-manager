@@ -606,7 +606,7 @@ describe('FileRegistryStore: corrupt files', () => {
     const { store, file, dataRoot } = harness();
     const invalid = {
       ...fullRegistry(),
-      accounts: [{ ...fullRegistry().accounts[0], color: 'pink' }],
+      accounts: [{ ...fullRegistry().accounts[0], color: 42 }],
     };
     writeRaw(file, invalid);
     expect((await store.read()).accounts).toEqual([]);
@@ -615,9 +615,22 @@ describe('FileRegistryStore: corrupt files', () => {
     expect(store.lastLoadError?.details).toMatchObject({
       reason: 'invalid',
       field: 'accounts[0].color',
-      problem: 'unknown-value',
+      problem: 'not-a-string',
       preservedAs: PRESERVED,
     });
+  });
+
+  it('moves a document aside when unknown content comes together with real damage', async () => {
+    const { store, file, dataRoot } = harness();
+    writeRaw(file, {
+      ...fullRegistry(),
+      futureField: true,
+      accounts: [{ ...fullRegistry().accounts[0], color: 'pink', label: 42 }],
+    });
+    expect((await store.read()).accounts).toEqual([]);
+    expect(store.readOnly).toBe(false);
+    expect(filesIn(dataRoot)).toEqual([PRESERVED]);
+    expect(store.lastLoadError?.details).toMatchObject({ reason: 'invalid' });
   });
 
   it('preserves a corrupt file found by update() and applies the mutation to an empty registry', async () => {
@@ -729,8 +742,66 @@ describe('FileRegistryStore: newer schema', () => {
     expect(fs.readFileSync(file, 'utf8')).toBe(NEWER);
     expect(filesIn(dataRoot)).toEqual([REGISTRY_FILE_NAME]);
     expect(log.lines('warn')).toEqual([
-      '[awm:registry] Registry file uses a newer schema; the registry is read-only until the extension is updated {schemaVersion=2}',
+      '[awm:registry] Registry file was written by a newer version; the registry is read-only until the extension is updated {schemaVersion=2, unknownContent=false}',
     ]);
+  });
+
+  describe('content of a newer build under the current schema version', () => {
+    const withUnknownField = () => ({
+      ...fullRegistry(),
+      accounts: [{ ...fullRegistry().accounts[0], futureFlag: true }],
+    });
+    const withUnknownEnumValue = () => ({
+      ...fullRegistry(),
+      accounts: [{ ...fullRegistry().accounts[0], color: 'pink' }],
+    });
+
+    it.each([
+      ['an unknown field', withUnknownField, { unknownFields: 1, unknownValues: 0 }],
+      ['an unknown enum value', withUnknownEnumValue, { unknownFields: 0, unknownValues: 1 }],
+    ])(
+      'is read-only for %s: nothing is stripped, moved aside or written',
+      async (_name, build, counts) => {
+        const { store, file, dataRoot } = harness();
+        const stored = build();
+        writeRaw(file, stored);
+        const before = fs.readFileSync(file, 'utf8');
+        expect(await store.read()).toStrictEqual(emptyRegistry(T0));
+        expect(store.readOnly).toBe(true);
+        expect(store.lastLoadError?.details).toMatchObject({
+          reason: 'newer-schema',
+          unknownContent: true,
+          schemaVersion: 1,
+          ...counts,
+        });
+        const error = await expectAwmError(
+          store.update(addAccount(IDS.work, 'Work')),
+          'AWM-CFG-004',
+        );
+        expect(error.details.reason).toBe('newer-schema');
+        expect(fs.readFileSync(file, 'utf8')).toBe(before);
+        expect(filesIn(dataRoot)).toEqual([REGISTRY_FILE_NAME]);
+      },
+    );
+
+    it('works again once the file holds only known content', async () => {
+      const { store, file } = harness();
+      writeRaw(file, withUnknownField());
+      await store.read();
+      writeRaw(file, fullRegistry());
+      await store.checkForChanges();
+      expect(store.readOnly).toBe(false);
+      expect(store.lastLoadError).toBeUndefined();
+      expect((await store.read()).accounts).toHaveLength(fullRegistry().accounts.length);
+    });
+
+    it('never names a value of the file in the reported problem', async () => {
+      const { store, file } = harness();
+      writeRaw(file, withUnknownEnumValue());
+      await store.read();
+      expect(JSON.stringify(store.lastLoadError?.details)).not.toContain('pink');
+      expect(store.lastLoadError?.details.field).toBe('accounts[0].color');
+    });
   });
 
   it('leaves read-only mode when the file holds a supported schema again', async () => {
@@ -756,6 +827,99 @@ describe('FileRegistryStore: newer schema', () => {
       reason: 'invalid',
       problem: 'json-syntax',
     });
+  });
+});
+
+describe('FileRegistryStore.replaceExclusively', () => {
+  const NEWER = JSON.stringify({ schemaVersion: 2, revision: 3, everything: 'different' });
+
+  it('re-reads the file after the action and reports the replaced document', async () => {
+    const { store, file, events } = harness();
+    await store.update(addAccount(IDS.work, 'Work'));
+    events.length = 0;
+    const result = await store.replaceExclusively(() => {
+      fs.rmSync(file);
+      writeRaw(file, fullRegistry());
+      return Promise.resolve('replaced');
+    });
+    expect(result).toBe('replaced');
+    expect((await store.read()).accounts).toHaveLength(fullRegistry().accounts.length);
+    expect(events).toHaveLength(1);
+  });
+
+  it('keeps every writer out until the action has finished', async () => {
+    const { store, file, dataRoot } = harness();
+    await store.update(addAccount(IDS.work, 'Work'));
+    const other = new FileRegistryStore({
+      fs: new NodeFileSystem(),
+      lock: new NodeFileLock(),
+      clock: fixedClock(T0),
+      dataRoot,
+      logger: memoryLog().logger,
+      pollIntervalMs: 60_000,
+    });
+    openStores.push(other);
+    const order: string[] = [];
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const replacing = store.replaceExclusively(async () => {
+      fs.rmSync(file); // the gap a restore opens: the file is away
+      order.push('gap');
+      await gate;
+      writeRaw(file, fullRegistry());
+      order.push('replaced');
+    });
+    // Another window writes while the file is away: it must wait for the lock, not create a new file.
+    const writing = other
+      .update(addAccount('99999999-9999-4999-8999-999999999999', 'Another window'))
+      .then((saved) => {
+        order.push('other-write');
+        return saved;
+      });
+    // Wait until the gap is open (no fixed delay: the lock may take a while on a busy machine), then
+    // give the other writer ample time to act if it were not held back.
+    await vi.waitFor(() => expect(order).toEqual(['gap']), { timeout: 5_000 });
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(order).toEqual(['gap']);
+    expect(fs.existsSync(file)).toBe(false);
+    release();
+    await replacing;
+    const saved = await writing;
+    expect(order).toEqual(['gap', 'replaced', 'other-write']);
+    // The other window's change was applied on top of the restored document, not on an empty one.
+    expect(saved.accounts).toHaveLength(fullRegistry().accounts.length + 1);
+  });
+
+  it('refuses while the file belongs to a newer version and never runs the action', async () => {
+    const { store, file } = harness();
+    writeRaw(file, NEWER);
+    let ran = false;
+    const error = await expectAwmError(
+      store.replaceExclusively(() => {
+        ran = true;
+        return Promise.resolve();
+      }),
+      'AWM-CFG-004',
+    );
+    expect(error.details.reason).toBe('newer-schema');
+    expect(ran).toBe(false);
+    expect(store.readOnly).toBe(true);
+    expect(fs.readFileSync(file, 'utf8')).toBe(NEWER);
+  });
+
+  it('allows replacing a damaged file and reloads even when the action fails', async () => {
+    const { store, file } = harness();
+    writeRaw(file, '{not json');
+    await expect(
+      store.replaceExclusively(() => {
+        fs.rmSync(file);
+        writeRaw(file, fullRegistry());
+        return Promise.reject(new Error('later step failed'));
+      }),
+    ).rejects.toThrow('later step failed');
+    expect((await store.read()).accounts).toHaveLength(fullRegistry().accounts.length);
   });
 });
 

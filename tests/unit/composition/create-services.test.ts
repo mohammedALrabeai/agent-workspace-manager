@@ -234,6 +234,38 @@ describe('createAppServices', () => {
     });
   });
 
+  it('keeps protecting the backup of a failed rollback until the user resolves it (F8)', async () => {
+    const composition = compose();
+    const journalId = '00000000-0000-4000-8000-00000000c001';
+    const backupId = '00000000-0000-4000-8000-00000000b002';
+    const journals = join(home, '.agent-workspace-manager', 'journals');
+    await mkdir(journals, { recursive: true });
+    const at = new Date().toISOString();
+    await writeFile(
+      join(journals, `${journalId}.json`),
+      JSON.stringify({
+        schemaVersion: 1,
+        id: journalId,
+        operation: 'session.import',
+        status: 'failed',
+        createdAt: at,
+        updatedAt: at,
+        backupId,
+        ownerPid: process.pid,
+        steps: [],
+      }),
+    );
+    const { transactions } = composition.services;
+    const pending = await transactions.findIncomplete();
+    expect(pending.map((journal) => journal.id)).toEqual([journalId]);
+    expect(composition.retentionPolicy(pending).protectedBackupIds).toContain(backupId);
+
+    await transactions.markResolved(journalId);
+    const afterwards = await transactions.findIncomplete();
+    expect(afterwards).toEqual([]);
+    expect(composition.retentionPolicy(afterwards).protectedBackupIds).not.toContain(backupId);
+  });
+
   it('applies the window account with the given terminal description and colours its terminals', async () => {
     const composition = compose({ describeTerminalEnvironment: (label) => `Konto ${label}` });
     const { services } = composition;

@@ -4,19 +4,31 @@
  * Journal file: <dataRoot>/journals/<id>.json (0600, atomic writes). Lifecycle of run():
  *  1. every step is checked BEFORE anything executes: a registered action (AWM-VAL-001 otherwise),
  *     string params, and the handler's own validate() when it offers one;
- *  2. the journal is created as 'planned', then marked 'running' - both before the first step;
- *  3. after each step its 'done' status is persisted;
- *  4. on failure (a step, or persisting the journal) the failed step is marked 'failed', the steps that
- *     never ran 'skipped', the journal 'rolling-back', and the done steps are undone in reverse order,
- *     each undo persisted. All undos are attempted even if one fails. The journal ends 'rolled-back' and
- *     the step's error is rethrown, or 'failed' with AWM-TX-002 when any undo failed;
+ *  2. the journal is created as 'planned', then marked 'running' with its first step 'started' - both
+ *     before the first step executes;
+ *  3. write-ahead intent: a step is 'started' on disk BEFORE it executes. One atomic write records a step
+ *     as 'done' and the next one as 'started', so a running journal always names the step in flight;
+ *  4. on failure (a step, or persisting the journal) the failed step is marked 'failed' (it cleaned up
+ *     after itself) or stays 'started' (its error was marked with withResidue: something is left behind),
+ *     the steps that never ran 'skipped', the journal 'rolling-back', and every step that may have had an
+ *     effect is undone in reverse order, each undo persisted. All undos are attempted even if one fails.
+ *     The journal ends 'rolled-back' and the step's error is rethrown, or 'failed' with AWM-TX-002 when
+ *     any undo failed;
  *  5. on success the journal is 'committed'.
  *
- * Recovery: findIncomplete() lists planned/running/rolling-back journals that nobody is working on - the
- * owner process is dead, or it is this process but the transaction is not active here, or (pid reuse
- * guard) the journal was not updated for `staleAfterMs`. rollback() claims such a journal (ownerPid :=
- * this process) before undoing its done steps, so two windows do not recover the same journal at once.
- * Steps left 'pending' by a crash are not undone: an undo is only safe for a step known to be done.
+ * A journal ends 'rolled-back' only when every step that may have had an effect was undone: 'done' steps
+ * (undo context 'completed') and the 'started' step (undo context 'interrupted': the handler inspects the
+ * disk and takes away only what it can show the step created; otherwise it throws and the journal ends
+ * 'failed'). 'pending' and 'skipped' steps never executed. Journals of versions that did not record
+ * 'started' are read as well: in a 'running' journal without a started step, the first pending step was
+ * the one in flight and is treated as started.
+ *
+ * Recovery: findIncomplete() lists the journals that need the user's attention - planned/running/
+ * rolling-back ones that nobody is working on (the owner process is dead, or it is this process but the
+ * transaction is not active here, or - pid reuse guard - the journal was not updated for `staleAfterMs`)
+ * and 'failed' ones (manual recovery) until they are rolled back or marked resolved. rollback() claims a
+ * journal (ownerPid := this process) before undoing, so two windows do not recover the same journal at
+ * once.
  */
 import * as path from 'node:path';
 
@@ -27,11 +39,13 @@ import { isProcessAlive } from '../../infrastructure/fs';
 import type { FileSystem } from '../../infrastructure/fs/types';
 import { isUuid, type Clock, type IdGenerator } from '../../shared/clock';
 import { requireAbsolutePath } from './quarantine';
-import type {
-  StepHandler,
-  TransactionManager,
-  TransactionRequest,
-  TransactionStepRequest,
+import {
+  leftResidue,
+  type StepHandler,
+  type TransactionManager,
+  type TransactionRequest,
+  type TransactionStepRequest,
+  type UndoContext,
 } from './types';
 
 /** Non-terminal journals untouched for this long are recoverable even if their pid is alive again. */
@@ -55,6 +69,7 @@ const JOURNAL_STATUSES: readonly JournalStatus[] = [
 ];
 const STEP_STATUSES: readonly JournalStep['status'][] = [
   'pending',
+  'started',
   'done',
   'undone',
   'failed',
@@ -176,25 +191,25 @@ export class JournalTransactionManager implements TransactionManager {
 
   async findIncomplete(): Promise<readonly TransactionJournal[]> {
     const journals = await this.readAllJournals();
-    return journals
-      .filter((journal) => INCOMPLETE_STATUSES.has(journal.status) && this.isAbandoned(journal))
-      .sort(newestFirst);
+    return journals.filter((journal) => this.needsAttention(journal)).sort(newestFirst);
   }
 
   async rollback(journalId: string): Promise<TransactionJournal> {
     const journal = await this.readJournal(requireJournalId(journalId));
     if (journal.status === 'rolled-back') return journal;
     if (journal.status === 'committed') throw invalid('journalId', 'journal-committed');
+    // The user declared it handled (e.g. after a manual restore): undoing now could destroy that work.
+    if (journal.status === 'resolved') throw invalid('journalId', 'journal-resolved');
     this.assertNotHeldElsewhere(journal);
     this.active.add(journal.id);
     try {
       const claimed = await this.persist({
-        ...journal,
+        ...withStepInFlightStarted(journal),
         ownerPid: this.pid,
         status: 'rolling-back',
       });
       this.logger.info('Rolling back a transaction journal', { journalId: journal.id });
-      const result = await this.undoDoneSteps(claimed);
+      const result = await this.undoExecutedSteps(claimed);
       if (result.failures.length > 0) throw rollbackFailed(result, undefined);
       return result.journal;
     } finally {
@@ -282,11 +297,12 @@ export class JournalTransactionManager implements TransactionManager {
   private async execute(planned: TransactionJournal): Promise<TransactionJournal> {
     let journal: TransactionJournal;
     try {
-      journal = await this.persist({ ...planned, status: 'running' });
+      // Intent first: the step in flight is on disk before it executes.
+      journal = await this.persist(withStepStatus({ ...planned, status: 'running' }, 0, 'started'));
     } catch (error) {
       return this.abort(planned, undefined, error);
     }
-    for (const step of journal.steps) {
+    for (const step of planned.steps) {
       const outcome = await this.executeStep(journal, step);
       if (!outcome.ok) return this.abort(outcome.journal, outcome.failedIndex, outcome.error);
       journal = outcome.journal;
@@ -313,7 +329,11 @@ export class JournalTransactionManager implements TransactionManager {
     }
     const done = withStepStatus(journal, step.index, 'done');
     try {
-      return { ok: true, journal: await this.persist(done) };
+      // One atomic write: this step is done and the next one is about to start.
+      return {
+        ok: true,
+        journal: await this.persist(withStepStatus(done, step.index + 1, 'started')),
+      };
     } catch (error) {
       // The step did happen: it stays 'done' in memory so that it is undone as well.
       return { ok: false, journal: done, failedIndex: undefined, error };
@@ -333,19 +353,24 @@ export class JournalTransactionManager implements TransactionManager {
       step: failedIndex,
       code: cause.code,
     });
-    const aborted = await this.persistQuietly(markAborted(journal, failedIndex, cause.code));
-    const result = await this.undoDoneSteps(aborted);
+    const aborted = await this.persistQuietly(markAborted(journal, failedIndex, cause));
+    const result = await this.undoExecutedSteps(aborted);
     if (result.failures.length > 0) throw rollbackFailed(result, cause);
     throw cause;
   }
 
-  /** Undoes 'done' steps in reverse order; every undo is attempted and persisted (best effort). */
-  private async undoDoneSteps(journal: TransactionJournal): Promise<UndoResult> {
+  /**
+   * Undoes, in reverse order, every step that may have had an effect ('done' and 'started'); every undo
+   * is attempted and persisted (best effort). A step whose undo fails keeps its status, so the journal
+   * ends 'failed' and a later rollback tries again.
+   */
+  private async undoExecutedSteps(journal: TransactionJournal): Promise<UndoResult> {
     let current = journal;
     const failures: UndoFailure[] = [];
     for (const step of [...journal.steps].reverse()) {
-      if (step.status !== 'done') continue;
-      const failure = await this.undoStep(journal.id, step);
+      const context = undoContextOf(step);
+      if (context === undefined) continue;
+      const failure = await this.undoStep(journal.id, step, context);
       if (failure === undefined) {
         current = await this.persistQuietly(withStepStatus(current, step.index, 'undone'));
       } else {
@@ -362,9 +387,13 @@ export class JournalTransactionManager implements TransactionManager {
     return { journal: current, failures };
   }
 
-  private async undoStep(journalId: string, step: JournalStep): Promise<UndoFailure | undefined> {
+  private async undoStep(
+    journalId: string,
+    step: JournalStep,
+    context: UndoContext,
+  ): Promise<UndoFailure | undefined> {
     try {
-      await this.requireHandler(step.action).undo(step.params);
+      await this.requireHandler(step.action).undo(step.params, context);
       return undefined;
     } catch (error) {
       const mapped = toAwmError(error);
@@ -386,6 +415,12 @@ export class JournalTransactionManager implements TransactionManager {
   // ----------------------------------------------------------------------------------------------
   // Ownership
   // ----------------------------------------------------------------------------------------------
+
+  /** Interrupted and abandoned, or left 'failed' by a rollback (manual recovery pending). */
+  private needsAttention(journal: TransactionJournal): boolean {
+    if (journal.status === 'failed') return !this.active.has(journal.id);
+    return INCOMPLETE_STATUSES.has(journal.status) && this.isAbandoned(journal);
+  }
 
   /** Nobody works on this journal: not active here, owner dead or this process, or stale. */
   private isAbandoned(journal: TransactionJournal): boolean {
@@ -547,20 +582,44 @@ function withStepStatus(
   };
 }
 
+/**
+ * The failed step becomes 'failed' when it left nothing behind and stays 'started' (possibly executed,
+ * undone with an identity check) when its error says that something could not be cleaned up.
+ */
 function markAborted(
   journal: TransactionJournal,
   failedIndex: number | undefined,
-  errorCode: string,
+  cause: AwmError,
 ): TransactionJournal {
+  const failedStatus: JournalStep['status'] = leftResidue(cause) ? 'started' : 'failed';
   return {
     ...journal,
     status: 'rolling-back',
-    errorCode,
+    errorCode: cause.code,
     steps: journal.steps.map((step) => {
-      if (step.index === failedIndex) return { ...step, status: 'failed' };
+      if (step.index === failedIndex) return { ...step, status: failedStatus };
       return step.status === 'pending' ? { ...step, status: 'skipped' } : step;
     }),
   };
+}
+
+/** How much is known about a step that must be undone; undefined for steps that had no effect. */
+function undoContextOf(step: JournalStep): UndoContext | undefined {
+  if (step.status === 'done') return { executed: 'completed' };
+  return step.status === 'started' ? { executed: 'interrupted' } : undefined;
+}
+
+/**
+ * Journals of versions that did not record 'started': in a 'running' journal without a started step the
+ * first pending step is the one that was in flight when the process died. It is marked 'started' so that
+ * it is undone (with an identity check) like any other step that may have had an effect.
+ */
+function withStepInFlightStarted(journal: TransactionJournal): TransactionJournal {
+  if (journal.status !== 'running' || journal.steps.some((step) => step.status === 'started')) {
+    return journal;
+  }
+  const inFlight = journal.steps.find((step) => step.status === 'pending');
+  return inFlight === undefined ? journal : withStepStatus(journal, inFlight.index, 'started');
 }
 
 function rollbackFailed(result: UndoResult, stepError: AwmError | undefined): AwmError {

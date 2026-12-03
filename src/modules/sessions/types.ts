@@ -60,7 +60,12 @@ export type ImportBlocker =
   | 'same-account'
   | 'unsupported-cli'
   | 'session-unhealthy'
-  | 'untrusted-workspace';
+  | 'untrusted-workspace'
+  /**
+   * Copy only: the target account's folder is on another volume than the extension's data folder, so a
+   * failed or interrupted copy could not be moved to the quarantine (moves never cross volumes).
+   */
+  | 'target-on-other-volume';
 
 export type ImportWarning =
   | 'organization-mismatch'
@@ -69,6 +74,18 @@ export type ImportWarning =
   | 'large-transcript'
   | 'checkpoints-not-copied'
   | 'target-signed-out';
+
+/**
+ * Content identity of the source transcript at planning time. The SHA-256 is the authority; size and
+ * modification time are informational. Consent is bound to it: execute() refuses (AWM-SES-008) when the
+ * transcript no longer has this content.
+ */
+export interface SourceIdentity {
+  readonly sizeBytes: number;
+  readonly mtimeMs: number;
+  /** Lower-case hex SHA-256 of the whole transcript. */
+  readonly sha256: string;
+}
 
 export interface SessionImportPlan {
   readonly method: ImportMethod;
@@ -85,6 +102,8 @@ export interface SessionImportPlan {
     readonly kind: 'file' | 'dir';
   }>;
   readonly bytes: number;
+  /** What the user is asked to confirm; absent only when the transcript could not be read (blocked). */
+  readonly sourceIdentity?: SourceIdentity;
   /** Fork method: the terminal that will run `--resume <path> --fork-session` as the target. */
   readonly forkSpec?: TerminalLaunchSpec;
 }

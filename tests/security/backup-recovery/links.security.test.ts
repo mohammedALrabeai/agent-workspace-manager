@@ -163,6 +163,12 @@ describe('links planted in the data folder', () => {
     const { backups, dataRoot } = backupService();
     const incomplete = path.join(dataRoot, 'backups', '11111111-2222-4333-8444-555555555555');
     linkDirectory(outside, path.join(incomplete, 'files', 'link'));
+    // A folder without a marker is abandoned only after the grace period (it may be brand new).
+    fs.utimesSync(
+      incomplete,
+      new Date('2020-01-01T00:00:00.000Z'),
+      new Date('2020-01-01T00:00:00.000Z'),
+    );
 
     const removed = await backups.applyRetention({ maxAutomaticBackups: 1, maxAgeDays: 0 });
 

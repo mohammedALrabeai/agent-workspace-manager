@@ -6,8 +6,12 @@ import { AwmError } from '../../../../src/core/errors';
 import type { BackupManifest } from '../../../../src/domain/transactions';
 import { NodeFileSystem } from '../../../../src/infrastructure/fs/node-file-system';
 import type { FileSystem } from '../../../../src/infrastructure/fs/types';
-import { FileBackupService } from '../../../../src/modules/backup/backup-service';
-import type { BackupRequest } from '../../../../src/modules/backup/types';
+import {
+  FileBackupService,
+  MARKERLESS_BACKUP_GRACE_MS,
+  RESTORE_STAGING_DIRECTORY,
+} from '../../../../src/modules/backup/backup-service';
+import type { BackupRequest, RestoreGuard } from '../../../../src/modules/backup/types';
 import {
   exists,
   expectAwmError,
@@ -409,6 +413,99 @@ describe('restore', () => {
     expect(s.log.text()).toContain('Could not restore a backup entry; it was skipped');
   });
 
+  it('stages the backup content first: the current file is never away while content is copied', async () => {
+    const faulty = new FaultyFileSystem(new NodeFileSystem());
+    const s = setup(faulty);
+    const [tree, manifest] = await backupTree(s);
+    writeFile(tree.a, 'A-current');
+    const duringCopy: Array<string | undefined> = [];
+    faulty.onCall('copyFile', () => {
+      duringCopy.push(exists(tree.a) ? readFile(tree.a) : undefined);
+    });
+
+    const report = await s.service.restore(manifest.id);
+
+    expect(duringCopy).toEqual(['A-current']);
+    expect(readFile(tree.a)).toBe('A-original');
+    expect(report.restoredFiles).toBe(1);
+    expect(report.quarantined).toHaveLength(1);
+    expect(fs.readdirSync(path.join(s.dataRoot, RESTORE_STAGING_DIRECTORY))).toEqual([]);
+    expect(fs.readdirSync(path.dirname(tree.a)).filter((name) => name.includes('restore'))).toEqual(
+      [],
+    );
+  });
+
+  it('removes its staged copy when the current version cannot be moved aside', async () => {
+    const faulty = new FaultyFileSystem(new NodeFileSystem());
+    const s = setup(faulty);
+    const [tree, manifest] = await backupTree(s);
+    writeFile(tree.a, 'A-current');
+    faulty.failOn('rename', new AwmError('AWM-FS-003', { details: { reason: 'cross-device' } }));
+
+    const report = await s.service.restore(manifest.id);
+
+    expect(report.skipped).toEqual([tree.a]);
+    expect(readFile(tree.a)).toBe('A-current');
+    expect(fs.readdirSync(path.join(s.dataRoot, RESTORE_STAGING_DIRECTORY))).toEqual([]);
+  });
+
+  it('runs the restore under the guard of a covered file, and not at all when the guard refuses', async () => {
+    const calls: string[] = [];
+    let refuse = false;
+    const guardFor = (covered: () => string): RestoreGuard => ({
+      covers: (originalPath) => originalPath === covered(),
+      run: async (action) => {
+        if (refuse) throw new AwmError('AWM-CFG-004', { details: { reason: 'newer-schema' } });
+        calls.push('enter');
+        try {
+          return await action();
+        } finally {
+          calls.push('leave');
+        }
+      },
+    });
+    let guarded = '';
+    const dataRoot = path.join(tmp(), 'data');
+    const work = path.join(tmp(), 'work');
+    fs.mkdirSync(work, { recursive: true });
+    const service = new FileBackupService({
+      fs: new NodeFileSystem(),
+      clock: testClock(),
+      ids: sequentialIds(),
+      dataRoot,
+      logger: memoryLogger().logger,
+      restoreGuards: [
+        guardFor(() => guarded),
+        guardFor(() => path.join(work, 'never-in-a-backup')),
+      ],
+    });
+    const file = path.join(work, 'guarded.txt');
+    const other = path.join(work, 'other.txt');
+    writeFile(file, 'original');
+    writeFile(other, 'other-original');
+    const manifest = await service.create(request([file, other]));
+    guarded = file;
+    writeFile(file, 'changed');
+    writeFile(other, 'other-changed');
+
+    // Only the other file is selected: no guard is involved.
+    await service.restore(manifest.id, { onlyPaths: [other] });
+    expect(calls).toEqual([]);
+    expect(readFile(other)).toBe('other-original');
+
+    refuse = true;
+    writeFile(other, 'other-changed-again');
+    await expectAwmError(service.restore(manifest.id), 'AWM-CFG-004');
+    expect(readFile(file)).toBe('changed');
+    expect(readFile(other)).toBe('other-changed-again');
+
+    refuse = false;
+    const report = await service.restore(manifest.id);
+    expect(calls).toEqual(['enter', 'leave']);
+    expect(report.restoredFiles).toBe(2);
+    expect(readFile(file)).toBe('original');
+  });
+
   it('refuses entries that point into the extension folders', async () => {
     const s = setup();
     const [, manifest] = await backupTree(s);
@@ -536,7 +633,13 @@ describe('applyRetention', () => {
       );
     const now = '2026-12-02T12:00:00.000Z';
     const old = '2026-12-02T10:00:00.000Z';
-    fs.mkdirSync(folder(201), { recursive: true }); // no marker
+    fs.mkdirSync(folder(201), { recursive: true }); // no marker, older than the grace period
+    fs.utimesSync(
+      folder(201),
+      new Date('2020-01-01T00:00:00.000Z'),
+      new Date('2020-01-01T00:00:00.000Z'),
+    );
+    fs.mkdirSync(folder(303), { recursive: true }); // no marker yet: its owner may just have created it
     marker(202, { pid: DEAD_PID, startedAt: now });
     marker(203, { pid: OWN_PID, startedAt: now }); // this process, but not active here
     marker(204, { pid: LIVE_PID, startedAt: old }); // stale
@@ -551,7 +654,57 @@ describe('applyRetention', () => {
     const removed = await s.service.applyRetention({ maxAutomaticBackups: 1, maxAgeDays: 0 });
 
     expect([...removed].sort()).toEqual([201, 202, 203, 204, 205, 206, 207, 208, 209].map(uuidOf));
-    expect(fs.readdirSync(root).sort()).toEqual([uuidOf(301), uuidOf(302)]);
+    expect(fs.readdirSync(root).sort()).toEqual([uuidOf(301), uuidOf(302), uuidOf(303)]);
+  });
+
+  it('keeps a marker-less backup folder until the grace period has passed', async () => {
+    const s = setup(new NodeFileSystem());
+    const young = path.join(s.dataRoot, 'backups', uuidOf(401));
+    fs.mkdirSync(young, { recursive: true });
+    const at = (msBeforeNow: number): Date => new Date(s.clock.now().getTime() - msBeforeNow);
+    fs.utimesSync(
+      young,
+      at(MARKERLESS_BACKUP_GRACE_MS - 1000),
+      at(MARKERLESS_BACKUP_GRACE_MS - 1000),
+    );
+    expect(await s.service.applyRetention({ maxAutomaticBackups: 1, maxAgeDays: 0 })).toEqual([]);
+    fs.utimesSync(young, at(MARKERLESS_BACKUP_GRACE_MS), at(MARKERLESS_BACKUP_GRACE_MS));
+    expect(await s.service.applyRetention({ maxAutomaticBackups: 1, maxAgeDays: 0 })).toEqual([
+      uuidOf(401),
+    ]);
+  });
+
+  it('looks at an abandoned folder again right before removing it', async () => {
+    const faulty = new FaultyFileSystem(new NodeFileSystem());
+    const s = setup(faulty);
+    const root = path.join(s.dataRoot, 'backups');
+    const first = path.join(root, uuidOf(501));
+    const second = path.join(root, uuidOf(502));
+    for (const folder of [first, second]) {
+      fs.mkdirSync(folder, { recursive: true });
+      fs.utimesSync(
+        folder,
+        new Date('2020-01-01T00:00:00.000Z'),
+        new Date('2020-01-01T00:00:00.000Z'),
+      );
+    }
+    // While the first folder is being removed, the owner of the second one writes its marker.
+    let claimed = false;
+    faulty.onCall('removeOwned', async () => {
+      if (claimed) return;
+      claimed = true;
+      const survivor = fs.existsSync(first) ? second : first;
+      writeFile(
+        path.join(survivor, 'in-progress.json'),
+        JSON.stringify({ pid: LIVE_PID, startedAt: s.clock.now().toISOString() }),
+      );
+    });
+    const removed = await s.service.applyRetention({ maxAutomaticBackups: 1, maxAgeDays: 0 });
+    expect(removed).toHaveLength(1);
+    expect(fs.readdirSync(root)).toHaveLength(1);
+    expect(fs.existsSync(path.join(root, fs.readdirSync(root)[0] ?? '', 'in-progress.json'))).toBe(
+      true,
+    );
   });
 
   it('never removes a backup this instance is still writing', async () => {

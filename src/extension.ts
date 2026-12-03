@@ -206,15 +206,17 @@ async function initializeWindowAccount(services: AppServices): Promise<void> {
 function reportRegistryProblem(composition: AppComposition, logger: Logger): void {
   const problem = composition.registry.lastLoadError;
   if (problem === undefined) return;
-  logger.warn('The registry could not be loaded', { code: problem.code });
-  showNotification(
-    notifyWarning(
-      errorMessages.notification(problem.code),
-      commandAction(RECOVERY_LABELS.restoreBackup(), COMMANDS.backupRestore),
-      commandAction(RECOVERY_LABELS.showLogs(), COMMANDS.showLogs),
-    ),
-    logger,
-  );
+  // A file written by a newer version of the extension is not damaged: restoring an old backup over
+  // it is never offered (and would be refused); the remedy is to update the extension.
+  const newerVersion = problem.details.reason === 'newer-schema';
+  logger.warn('The registry could not be loaded', { code: problem.code, newerVersion });
+  const actions = [
+    ...(newerVersion
+      ? []
+      : [commandAction(RECOVERY_LABELS.restoreBackup(), COMMANDS.backupRestore)]),
+    commandAction(RECOVERY_LABELS.showLogs(), COMMANDS.showLogs),
+  ];
+  showNotification(notifyWarning(errorMessages.notification(problem.code), ...actions), logger);
 }
 
 async function interruptedOperations(

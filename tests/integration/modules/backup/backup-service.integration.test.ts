@@ -184,6 +184,12 @@ describe('backup of a Claude config dir', () => {
     const autos = [await make('automatic'), await make('automatic'), await make('automatic')];
     const incomplete = path.join(dataRoot, 'backups', '0f0f0f0f-0000-4000-8000-000000000000');
     writeFile(path.join(incomplete, 'files', '0', 'partial.txt'), 'partial');
+    // Abandoned long ago: a folder without a marker is kept only during the grace period.
+    fs.utimesSync(
+      incomplete,
+      new Date('2020-01-01T00:00:00.000Z'),
+      new Date('2020-01-01T00:00:00.000Z'),
+    );
 
     const removed = await backups.applyRetention({ maxAutomaticBackups: 1, maxAgeDays: 30 });
 

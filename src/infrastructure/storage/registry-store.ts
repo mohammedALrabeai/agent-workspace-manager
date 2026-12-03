@@ -27,6 +27,10 @@
  *  - A newer schemaVersion makes the store read-only: the document is served as an empty registry,
  *    update() throws AWM-CFG-004 { reason: 'newer-schema' } and the file is never written. The store
  *    leaves read-only mode by itself once the file holds a supported schema again.
+ *  - The same holds for a file of the CURRENT schemaVersion whose only problems are fields or enum
+ *    values this build does not know (details.unknownContent): windows of different extension versions
+ *    share the file during an update, so such content is a newer build's data - it is neither stripped
+ *    by the next write nor moved aside as corrupt.
  *  - Read failures (permissions, oversized file) are propagated and never taken for corruption, so a
  *    file that cannot be read is never replaced.
  *
@@ -148,7 +152,7 @@ export class FileRegistryStore implements RegistryStore {
     this.schedulePoll();
   }
 
-  /** True while the file holds a newer schema: nothing is written until it is supported again. */
+  /** True while the file holds a newer schema or newer content: nothing is written meanwhile. */
   get readOnly(): boolean {
     return this.readOnlyMode;
   }
@@ -171,6 +175,40 @@ export class FileRegistryStore implements RegistryStore {
     return this.exclusive(() =>
       this.deps.lock.withLock(this.lockPath, () => this.updateLocked(mutation)),
     );
+  }
+
+  /**
+   * Runs `action` - an operation that replaces the registry file from outside, such as restoring a
+   * backup - while this store holds its queue and the cross-process registry lock, then re-reads the
+   * file. No window can write the registry meanwhile, so a writer cannot create a fresh file in the gap
+   * the replacement opens. Refused with AWM-CFG-004 while the file belongs to a newer version of the
+   * extension: this build never replaces such a file.
+   */
+  replaceExclusively<T>(action: () => Promise<T>): Promise<T> {
+    return this.exclusive(() =>
+      this.deps.lock.withLock(this.lockPath, async () => {
+        const before = await this.readSnapshot();
+        if (before.kind === 'newer-schema') {
+          this.adopt(before);
+          throw before.error;
+        }
+        try {
+          return await action();
+        } finally {
+          await this.reloadAfterReplacement();
+        }
+      }),
+    );
+  }
+
+  /** Never rejects: a file that cannot be read now is read again by the next read() or poll. */
+  private async reloadAfterReplacement(): Promise<void> {
+    try {
+      this.adopt(await this.readSettledSnapshot());
+    } catch (error) {
+      this.cache = undefined;
+      this.logger.error('Registry file could not be re-read after it was replaced', error);
+    }
   }
 
   /** Re-reads the file now if its stat signature changed (the poll does this every interval). */
@@ -249,7 +287,11 @@ export class FileRegistryStore implements RegistryStore {
       return { kind: 'corrupt', error, signature };
     }
     try {
-      const { document, warnings } = validateRegistry(parsed.value, { platform: this.platform });
+      const { document, warnings } = validateRegistry(parsed.value, {
+        platform: this.platform,
+        // Content only a newer build knows makes the store read-only; it is never stripped or moved.
+        unknownContent: 'refuse',
+      });
       return { kind: 'valid', document: freezeDeep(document), warnings, signature };
     } catch (error) {
       const problem = registryProblemOf(error);
@@ -417,8 +459,11 @@ export class FileRegistryStore implements RegistryStore {
   private enterReadOnly(error: AwmError): void {
     if (!this.readOnlyMode) {
       this.logger.warn(
-        'Registry file uses a newer schema; the registry is read-only until the extension is updated',
-        { schemaVersion: error.details.schemaVersion },
+        'Registry file was written by a newer version; the registry is read-only until the extension is updated',
+        {
+          schemaVersion: error.details.schemaVersion,
+          unknownContent: error.details.unknownContent === true,
+        },
       );
     }
     this.readOnlyMode = true;

@@ -449,6 +449,41 @@ describe('recovery.recover', () => {
     expect(h.views.refreshSessions).toHaveBeenCalledTimes(1);
   });
 
+  it('offers a failed rollback with Restore Backup and Mark as Resolved, never with Roll Back (F8)', async () => {
+    h.services.transactions.incomplete = [journal({ status: 'failed' })];
+    const quickPick = vi.spyOn(fakeWindow, 'showQuickPick');
+    const warnings = spyWarnings();
+    fake.queueAnswers(value(JOURNAL_1), 'Mark as Resolved');
+    await h.run(COMMANDS.recoveryRecover);
+    const [item] = quickPick.mock.calls[0]?.[0] as Array<{ label: string; description: string }>;
+    expect(item?.label).toBe('Conversation import');
+    expect(item?.description).toContain('Rollback incomplete');
+    expect(warnings.mock.calls[0]?.[0]).toBe(
+      'The operation "Conversation import" could not be rolled back completely.',
+    );
+    expect(detailOf(warnings)).toContain('Nothing was deleted.');
+    expect(detailOf(warnings)).toContain('Files are not changed.');
+    expect(warnings.mock.calls[0]?.slice(2)).toEqual(['Restore Backup…', 'Mark as Resolved']);
+    expect(h.services.transactions.rollback).not.toHaveBeenCalled();
+    expect(h.services.transactions.markResolved).toHaveBeenCalledWith(JOURNAL_1);
+    expect(h.views.refreshTools).toHaveBeenCalled();
+    expect(h.lastMessage()?.message).toBe('The interrupted operation was marked as resolved.');
+  });
+
+  it('leads from a failed rollback to the restore of a backup', async () => {
+    h.services.transactions.incomplete = [journal({ status: 'failed' })];
+    fake.queueAnswers(value(JOURNAL_1), 'Restore Backup…');
+    await h.run(COMMANDS.recoveryRecover);
+    // The restore command takes over (here: there is no backup to choose from).
+    expect(h.services.backup.list).toHaveBeenCalled();
+    expect(h.services.transactions.rollback).not.toHaveBeenCalled();
+    expect(h.services.transactions.markResolved).not.toHaveBeenCalled();
+
+    fake.queueAnswers(value(JOURNAL_1));
+    await h.run(COMMANDS.recoveryRecover);
+    expect(h.services.transactions.markResolved).not.toHaveBeenCalled();
+  });
+
   it('recounts the interrupted operations when marking one as resolved fails', async () => {
     h.services.transactions.incomplete = [journal()];
     h.services.transactions.markResolved.mockRejectedValueOnce(new AwmError('AWM-FS-003'));

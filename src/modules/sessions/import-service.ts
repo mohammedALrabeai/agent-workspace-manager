@@ -5,12 +5,16 @@
  *
  * plan() treats the session summary as a pointer only and re-derives every fact from the disk: the summary
  * must name the transcript inside its account's own folder; the transcript, its folder and its sidecar
- * folders are inspected without following links (AWM-FS-005) and its metadata (owner, restriction markers,
- * health, recorded cwd) is read again with the bounded reader.
+ * folders are inspected without following links (AWM-FS-005) and its metadata (health, recorded cwd) is
+ * read again with the bounded reader. The WHOLE transcript is then streamed once (source-inspection.ts):
+ * that pass yields the content identity the user's consent is bound to (SHA-256) and the ownership records
+ * of the whole file, so a limited-retention marker is found wherever it sits.
  *  - Blockers (§4): untrusted workspace, same account, no grant of the history policy, `restricted`
- *    (limited-retention) sessions, unhealthy transcripts, no recorded cwd, a recorded cwd that is not an
- *    open workspace folder (v1: same path only), for copies a session id the target already has in ANY of
- *    its project folders, and for forks a CLI without `--resume <transcript path>`.
+ *    (limited-retention) sessions - also when the transcript cannot be read completely (fail closed) -,
+ *    unhealthy transcripts, no recorded cwd, a recorded cwd that is not an open workspace folder (v1: same
+ *    path only), for copies a session id the target already has in ANY of its project folders and a target
+ *    folder on another volume than the extension's data folder (a failed copy could not be moved to the
+ *    quarantine there), and for forks a CLI without `--resume <transcript path>`.
  *  - Warnings (§5): organization differs (owner or hybrid-organization records vs. the target's known
  *    organization), modified in the last 60 s, target retention shorter than the session's age, larger than
  *    50 MB, checkpoints (`file-history`) that do not travel with the conversation (neither a copy nor a fork
@@ -21,15 +25,19 @@
  *    never credential-like files) into `<target>/projects/<encoded cwd>/`.
  *
  * execute() refuses plans with blockers (AWM-SES-006 or the code that fits the first blocker), asserts
- * workspace trust, then plans AGAIN and refuses (AWM-VAL-001 'stale-plan') when the copies, the fork
- * command or the cwd changed, or a warning appeared that the user did not see. One import per target and
- * session runs at a time (AWM-CONC-003).
+ * workspace trust, then plans AGAIN and refuses with AWM-SES-008 when the conversation is no longer what
+ * the user confirmed - the transcript's SHA-256, the copies or the cwd changed, or a warning appeared that
+ * the user did not see - and with AWM-VAL-001 'stale-plan' when the plan does not fit this request (other
+ * source account, other fork command). One import per target and session runs at a time (AWM-CONC-003).
  *  - Fork: the provenance record is stored first; the terminal is launched next (the record is withdrawn
  *    again when the launch fails).
- *  - Copy: SHA-256 of the source → automatic backup of the target project folder (when it exists) → one
- *    journaled transaction (mkdir, copy-file, copy-dir, set mtime to now, verify SHA-256, provenance
- *    record). Any failure rolls the journal back: copies go to the quarantine, created folders are removed
- *    when empty, the record is withdrawn - the target is left as it was.
+ *  - Copy: automatic backup of the target project folder (when it exists) → one journaled transaction
+ *    (mkdir, copy-file, copy-dir, set mtime to now, provenance record). Every copy is written to a
+ *    temporary name the target account never lists (`.<name>.<token>.awm-tmp`), verified there against the
+ *    confirmed SHA-256 (transcript) or the digest of the source folder (sidecars), and only then published
+ *    under its final name. A copy that does not match because the source changed meanwhile is reported as
+ *    AWM-SES-008. Any failure rolls the journal back: copies go to the quarantine, created folders are
+ *    removed when empty, the record is withdrawn - the target is left as it was.
  * Source files are only ever read. Nothing read from a transcript is logged (counts and codes only).
  */
 import * as nodePath from 'node:path';
@@ -47,6 +55,7 @@ import type { TerminalLaunchSpec, TerminalPort } from '../../adapters/vscode/por
 import { AwmError, isAwmError, toAwmError } from '../../core/errors';
 import type { Logger } from '../../core/logger';
 import type { ImportRecord } from '../../domain/history';
+import type { TransactionJournal } from '../../domain/transactions';
 import type { SessionHealth, SessionSummary } from '../../domain/session';
 import type { DirEntry, FileStat, FileSystem } from '../../infrastructure/fs/types';
 import type { RegistryStore } from '../../infrastructure/storage/types';
@@ -56,6 +65,8 @@ import type { BackupService } from '../backup/types';
 import type { HistoryPolicyService, WorkspaceRef } from '../history/types';
 import {
   STEP_ACTIONS,
+  temporarySiblingOf,
+  treeDigest,
   type StepHandler,
   type TransactionManager,
   type TransactionStepRequest,
@@ -81,6 +92,7 @@ import {
   requireSessionSummary,
   requireUsableAccountFolder,
 } from './session-checks';
+import { inspectSourceTranscript, type SourceInspection } from './source-inspection';
 import type {
   ImportBlocker,
   ImportMethod,
@@ -88,6 +100,7 @@ import type {
   ImportWarning,
   SessionImportPlan,
   SessionImportService,
+  SourceIdentity,
 } from './types';
 
 /** Transcripts larger than this are flagged (§5). */
@@ -113,6 +126,7 @@ const BLOCKER_ORDER: readonly ImportBlocker[] = [
   'cwd-missing',
   'cwd-mismatch',
   'duplicate-session-id',
+  'target-on-other-volume',
   'unsupported-cli',
 ];
 
@@ -158,6 +172,11 @@ export interface SessionImportServiceDeps {
    * applies to sessions of its folders; without it only the grant of the session's own folder applies.
    */
   readonly currentWorkspace?: () => Promise<WorkspaceRef | undefined>;
+  /**
+   * Absolute path of the quarantine folder. Copies are planned only into account folders on the same
+   * volume (moves into the quarantine never cross volumes); without it the volume is not checked.
+   */
+  readonly quarantineRoot?: string;
 }
 
 /** Where a copy goes in the target account. */
@@ -187,6 +206,8 @@ interface Analysis {
   /** A Claude Code executable was found (distinguishes "missing" from "too old"). */
   readonly cliFound: boolean;
   readonly destination: Destination | undefined;
+  /** Content identity of the source transcript; undefined when it could not be read completely. */
+  readonly sourceIdentity: SourceIdentity | undefined;
 }
 
 interface ForkCli {
@@ -197,6 +218,12 @@ interface ForkCli {
 interface PolicyDecision {
   readonly allowed: boolean;
   readonly workspaceKey?: string;
+}
+
+/** Restricted by the listing windows or by any ownership record of the whole file; unreadable: yes. */
+function isRestricted(meta: TranscriptMetadata, inspection: SourceInspection | undefined): boolean {
+  if ((meta.owner?.restricted.length ?? 0) > 0) return true;
+  return inspection === undefined || inspection.ownership.restricted.length > 0;
 }
 
 function normalizedId(value: string | undefined): string | undefined {
@@ -223,6 +250,14 @@ function stalePlan(field: string): AwmError {
   return new AwmError('AWM-VAL-001', { details: { field, reason: 'stale-plan' } });
 }
 
+/** The conversation is no longer what the user confirmed: the import must be reviewed again. */
+function changedAfterConfirmation(field: string, cause?: unknown): AwmError {
+  return new AwmError('AWM-SES-008', {
+    ...(cause === undefined ? {} : { cause }),
+    details: { field, reason: 'changed-after-confirmation' },
+  });
+}
+
 /** The error for a plan that must not run: the first blocker in BLOCKER_ORDER decides the code. */
 function blockedError(analysis: Analysis): AwmError {
   const blockers = analysis.plan.blockers;
@@ -244,6 +279,8 @@ function blockedError(analysis: Analysis): AwmError {
       return new AwmError('AWM-CMP-006', { details });
     case 'duplicate-session-id':
       return new AwmError('AWM-SES-005', { details });
+    case 'target-on-other-volume':
+      return new AwmError('AWM-FS-003', { details });
     case 'unsupported-cli':
       return new AwmError(analysis.cliFound ? 'AWM-CMP-002' : 'AWM-CMP-001', { details });
     case 'policy-denies':
@@ -352,6 +389,7 @@ export class DefaultSessionImportService implements SessionImportService {
     );
     const stat = await this.transcriptStat(artifacts.transcript);
     const meta = await this.deps.reader.read(artifacts.transcript, { previews: false });
+    const inspection = await this.inspect(artifacts.transcript, stat);
 
     const folders = await this.workspaceFolders();
     const recordedCwd = meta.cwd ?? summary.cwd;
@@ -375,7 +413,7 @@ export class DefaultSessionImportService implements SessionImportService {
     if (!this.deps.trust.check()) blockers.add('untrusted-workspace');
     if (sameAccount) blockers.add('same-account');
     else if (!policy.allowed) blockers.add('policy-denies');
-    if ((meta.owner?.restricted.length ?? 0) > 0) blockers.add('restricted-session');
+    if (isRestricted(meta, inspection)) blockers.add('restricted-session');
     if (meta.isSidechain || !meta.hasConversation || meta.health !== 'ok') {
       blockers.add('session-unhealthy');
     }
@@ -384,10 +422,13 @@ export class DefaultSessionImportService implements SessionImportService {
     if (destination !== undefined && (await this.isDuplicate(destination, summary.sessionId))) {
       blockers.add('duplicate-session-id');
     }
+    if (destination !== undefined && (await this.isOnOtherVolume(target, destination))) {
+      blockers.add('target-on-other-volume');
+    }
     if (cli !== undefined && !cli.usable) blockers.add('unsupported-cli');
 
     const warnings = new Set<ImportWarning>();
-    if (this.organizationDiffers(meta, target)) warnings.add('organization-mismatch');
+    if (this.organizationDiffers(meta, inspection, target)) warnings.add('organization-mismatch');
     if (isRecentlyModified(stat.mtimeMs, now)) warnings.add('possibly-in-use');
     if (await this.retentionShorter(target, meta, summary, now)) {
       warnings.add('target-retention-shorter');
@@ -437,6 +478,7 @@ export class DefaultSessionImportService implements SessionImportService {
         warnings: ordered(WARNING_ORDER, warnings),
         copies,
         bytes,
+        ...(inspection === undefined ? {} : { sourceIdentity: inspection.identity }),
         ...(forkSpec === undefined ? {} : { forkSpec }),
       },
       target,
@@ -447,7 +489,51 @@ export class DefaultSessionImportService implements SessionImportService {
       workspaceKey: policy.workspaceKey,
       cliFound: cli?.executable !== undefined,
       destination,
+      sourceIdentity: inspection?.identity,
     };
+  }
+
+  /**
+   * The whole-file pass (identity + ownership). A transcript that cannot be read completely gives
+   * undefined: the plan is then blocked like a restricted session (fail closed) and has no identity.
+   */
+  private async inspect(transcript: string, stat: FileStat): Promise<SourceInspection | undefined> {
+    try {
+      return await inspectSourceTranscript(this.deps.fs, transcript, stat);
+    } catch (error) {
+      this.logger.warn('The conversation could not be read completely; it is not imported', {
+        code: toAwmError(error).code,
+      });
+      return undefined;
+    }
+  }
+
+  /**
+   * True when the copies would land on another volume than the quarantine. Compared by device id of the
+   * deepest existing folder on each side; an unknown device (0) is not taken for a difference.
+   */
+  private async isOnOtherVolume(target: AccountView, destination: Destination): Promise<boolean> {
+    const quarantineRoot = this.deps.quarantineRoot;
+    if (quarantineRoot === undefined) return false;
+    const account = destination.projectDirExists
+      ? destination.projectDir
+      : destination.projectsDirExists
+        ? destination.projectsDir
+        : this.deps.layout.configDirPath(target.record.configDir);
+    const [here, there] = await Promise.all([
+      this.deviceOf(account),
+      this.deviceOf(quarantineRoot),
+    ]);
+    return here !== undefined && there !== undefined && here !== there;
+  }
+
+  /** Device id of the deepest existing ancestor of `path` (links followed); undefined when unknown. */
+  private async deviceOf(path: string): Promise<number | undefined> {
+    for (let current = path; ; current = this.path.dirname(current)) {
+      const stat = await this.deps.fs.stat(current);
+      if (stat !== undefined) return stat.dev === 0 ? undefined : stat.dev;
+      if (this.path.dirname(current) === current) return undefined;
+    }
   }
 
   /** The summary must name `<its account's folder>/projects/<project>/<id>.jsonl` and nothing else. */
@@ -586,10 +672,19 @@ export class DefaultSessionImportService implements SessionImportService {
     return false;
   }
 
-  private organizationDiffers(meta: TranscriptMetadata, target: AccountView): boolean {
+  private organizationDiffers(
+    meta: TranscriptMetadata,
+    inspection: SourceInspection | undefined,
+    target: AccountView,
+  ): boolean {
     const targetOrg = normalizedId(target.identity?.orgId ?? target.record.expectedIdentity?.orgId);
     if (targetOrg === undefined) return false;
-    const sourceOrgs = [meta.owner?.organizationUuid, ...(meta.hybridOrganizationUuids ?? [])]
+    const sourceOrgs = [
+      meta.owner?.organizationUuid,
+      ...(meta.hybridOrganizationUuids ?? []),
+      ...(inspection?.ownership.organizationUuids ?? []),
+      ...(inspection?.ownership.hybridOrganizationUuids ?? []),
+    ]
       .map(normalizedId)
       .filter((org): org is string => org !== undefined);
     return sourceOrgs.some((org) => org !== targetOrg);
@@ -639,13 +734,25 @@ export class DefaultSessionImportService implements SessionImportService {
     return bytes;
   }
 
+  /**
+   * AWM-VAL-001 for a plan that does not belong to this request; AWM-SES-008 when the conversation is no
+   * longer what the user confirmed (the SHA-256 of the transcript is the authority).
+   */
   private requireConsentedPlan(requested: SessionImportPlan, fresh: SessionImportPlan): void {
     if (requested.sourceAccountId !== fresh.sourceAccountId) throw stalePlan('sourceAccountId');
-    if (requested.cwd !== fresh.cwd) throw stalePlan('cwd');
-    if (copiesOf(requested) !== copiesOf(fresh)) throw stalePlan('copies');
+    if (requested.sourceIdentity === undefined) {
+      throw invalidInput('plan.sourceIdentity', 'missing');
+    }
+    if (fresh.sourceIdentity?.sha256 !== requested.sourceIdentity.sha256) {
+      throw changedAfterConfirmation('transcript');
+    }
+    if (requested.cwd !== fresh.cwd) throw changedAfterConfirmation('cwd');
+    if (copiesOf(requested) !== copiesOf(fresh)) throw changedAfterConfirmation('copies');
     if (commandOf(requested.forkSpec) !== commandOf(fresh.forkSpec)) throw stalePlan('forkSpec');
     const consented = new Set(requested.warnings);
-    if (fresh.warnings.some((warning) => !consented.has(warning))) throw stalePlan('warnings');
+    if (fresh.warnings.some((warning) => !consented.has(warning))) {
+      throw changedAfterConfirmation('warnings');
+    }
   }
 
   // ----------------------------------------------------------------------------------------------
@@ -693,19 +800,19 @@ export class DefaultSessionImportService implements SessionImportService {
     if (!analysis.target.directoryExists) {
       throw new AwmError('AWM-CFG-001', { details: { reason: 'config-dir-missing' } });
     }
-    const sourceSha256 = await this.deps.fs.sha256File(analysis.transcript);
+    const consented = analysis.sourceIdentity;
+    if (consented === undefined) {
+      throw new AwmError('AWM-INT-001', { details: { reason: 'source-identity-missing' } });
+    }
     const backup = await this.deps.backup.create({
       kind: 'automatic',
       operation: IMPORT_OPERATION,
       description: BACKUP_DESCRIPTION,
       paths: destination.projectDirExists ? [destination.projectDir] : [],
     });
-    const record = this.importRecord(analysis, sourceSha256);
-    const journal = await this.deps.transactions.run({
-      operation: IMPORT_OPERATION,
-      backupId: backup.id,
-      steps: this.copySteps(analysis, destination, record, sourceSha256),
-    });
+    const record = this.importRecord(analysis, consented.sha256);
+    const steps = await this.copySteps(analysis, destination, record, consented.sha256);
+    const journal = await this.runCopy(analysis, consented, backup.id, steps);
     await this.linkRecord(record.id, journal.id);
     this.logger.info('Conversation copied into the target account', {
       method: 'copy',
@@ -720,12 +827,41 @@ export class DefaultSessionImportService implements SessionImportService {
     };
   }
 
-  private copySteps(
+  /**
+   * Runs the journaled copy. A copy that did not match the confirmed content (AWM-FS-009, rolled back)
+   * because the source changed while the import ran is reported as AWM-SES-008.
+   */
+  private async runCopy(
+    analysis: Analysis,
+    consented: SourceIdentity,
+    backupId: string,
+    steps: readonly TransactionStepRequest[],
+  ): Promise<TransactionJournal> {
+    try {
+      return await this.deps.transactions.run({ operation: IMPORT_OPERATION, backupId, steps });
+    } catch (error) {
+      if (isAwmError(error) && error.code === 'AWM-FS-009') {
+        const stat = await this.deps.fs.lstat(analysis.transcript);
+        const now =
+          stat?.type === 'file' ? await this.inspect(analysis.transcript, stat) : undefined;
+        if (now?.identity.sha256 !== consented.sha256) {
+          throw changedAfterConfirmation('transcript', error);
+        }
+      }
+      throw error;
+    }
+  }
+
+  /**
+   * Every copy goes to a temporary sibling first and carries the identity it must have: the confirmed
+   * SHA-256 for the transcript, the digest of the source folder (taken now) for a sidecar folder.
+   */
+  private async copySteps(
     analysis: Analysis,
     destination: Destination,
     record: ImportRecord,
     sourceSha256: string,
-  ): TransactionStepRequest[] {
+  ): Promise<TransactionStepRequest[]> {
     const mkdir = (path: string, what: string): TransactionStepRequest => ({
       action: STEP_ACTIONS.mkdir,
       description: `Create ${what} ${this.describe(path)}`,
@@ -741,7 +877,12 @@ export class DefaultSessionImportService implements SessionImportService {
     steps.push({
       action: STEP_ACTIONS.copyFile,
       description: `Copy the conversation transcript to ${this.describe(destination.transcript)}`,
-      params: { from: analysis.transcript, to: destination.transcript },
+      params: {
+        from: analysis.transcript,
+        to: destination.transcript,
+        temp: temporarySiblingOf(destination.transcript, this.deps.ids.uuid()),
+        sha256: sourceSha256,
+      },
     });
     if (destination.sidecars.length > 0 && !destination.sessionDirExists) {
       steps.push(mkdir(destination.sessionDir, 'the session folder'));
@@ -750,7 +891,12 @@ export class DefaultSessionImportService implements SessionImportService {
       steps.push({
         action: STEP_ACTIONS.copyDir,
         description: `Copy the conversation folder ${this.describe(sidecar.destination)}`,
-        params: { from: sidecar.source, to: sidecar.destination },
+        params: {
+          from: sidecar.source,
+          to: sidecar.destination,
+          temp: temporarySiblingOf(sidecar.destination, this.deps.ids.uuid()),
+          tree: await treeDigest(this.deps.fs, sidecar.source, { foreignEntries: 'skip' }),
+        },
       });
     }
     steps.push(
@@ -758,11 +904,6 @@ export class DefaultSessionImportService implements SessionImportService {
         action: SESSION_STEP_ACTIONS.setTimes,
         description: 'Mark the copied transcript as used now (retention)',
         params: { path: destination.transcript, time: record.at },
-      },
-      {
-        action: SESSION_STEP_ACTIONS.verifySha256,
-        description: 'Verify the copied transcript against its source (SHA-256)',
-        params: { path: destination.transcript, sha256: sourceSha256 },
       },
       {
         action: SESSION_STEP_ACTIONS.recordImport,

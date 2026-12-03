@@ -19,9 +19,11 @@
 // (--force-disable-user-env). The fake CLI additionally refuses to run outside os.tmpdir().
 import {
   chmodSync,
+  cpSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readFileSync,
   realpathSync,
   rmSync,
   symlinkSync,
@@ -30,6 +32,7 @@ import {
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { readZipEntries } from '../lib/zip-reader.mjs';
 
 export const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const FAKE_CLAUDE_DIR = path.join(REPO_ROOT, 'tests', 'fixtures', 'fake-claude');
@@ -178,6 +181,40 @@ function instanceEnvironment(layout, pathDirs, reachable) {
     env.LOCALAPPDATA = path.join(layout.home, 'AppData', 'Local');
   }
   return env;
+}
+
+/** Set by scripts/e2e/run.mjs --vsix <file>: the package whose CONTENT is tested instead of the repository. */
+export const PACKAGED_VSIX_VARIABLE = 'E2E_PACKAGED_VSIX';
+
+/**
+ * Unpacks the `extension/` folder of a VSIX into `<root>/packaged` and returns that folder: what VS Code
+ * would install, loaded as the extension under test (production bundle, shipped manifest and l10n only).
+ * The compiled tests are copied next to it (`out/e2e`); nothing else of the repository is visible there.
+ * Entry names are confined to the target folder; the archive is read with the dependency-free reader.
+ */
+export function unpackVsix(vsixPath, root) {
+  const target = path.join(root, 'packaged');
+  mkdirSync(target, { mode: OWNER_ONLY });
+  const prefix = 'extension/';
+  for (const entry of readZipEntries(readFileSync(vsixPath))) {
+    if (entry.isDirectory || !entry.name.startsWith(prefix)) continue;
+    const destination = path.resolve(target, entry.name.slice(prefix.length));
+    if (!isInside(destination, target)) {
+      throw new Error(`e2e: unsafe entry name in ${vsixPath}: ${entry.name}`);
+    }
+    mkdirSync(path.dirname(destination), { recursive: true, mode: OWNER_ONLY });
+    writeFileSync(destination, entry.read());
+  }
+  if (!existsSync(path.join(target, 'package.json'))) {
+    throw new Error(`e2e: ${vsixPath} contains no extension/package.json`);
+  }
+  // VS Code hands every extension its own `vscode` API object, chosen by the folder a module is loaded
+  // from. The tests observe the extension's notifications through that object, so the compiled tests
+  // must live inside the folder of the extension under test.
+  const compiledTests = path.join(REPO_ROOT, 'out', 'e2e');
+  if (!existsSync(compiledTests)) throw new Error('e2e: run `npm run build:e2e` first');
+  cpSync(compiledTests, path.join(target, 'out', 'e2e'), { recursive: true });
+  return target;
 }
 
 /**

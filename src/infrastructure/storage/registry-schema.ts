@@ -22,6 +22,12 @@
  * Errors: a newer schemaVersion throws AWM-CFG-004 { reason: 'newer-schema' } before anything else is
  * looked at; any other problem throws AWM-CFG-004 { reason: 'invalid' } whose details name field paths
  * and problem codes only - never values, which may hold personal data (paths, e-mails, labels).
+ *
+ * Forward compatibility (option `unknownContent: 'refuse'`, used for the stored file): windows of
+ * different extension versions share one registry file while an update rolls out. A file whose ONLY
+ * problems are fields or enum values this build does not know is therefore reported as 'newer-schema'
+ * (details.unknownContent) - the store then goes read-only and leaves the file alone - instead of being
+ * silently stripped or moved aside as corrupt.
  */
 import { posix, win32 } from 'node:path';
 
@@ -48,6 +54,16 @@ import { isUuid } from '../../shared/clock';
 export interface RegistryValidationOptions {
   /** Platform whose absolute-path rules apply (default: the host). */
   readonly platform?: NodeJS.Platform;
+  /**
+   * What fields and enum values this build does not know mean:
+   *  - 'drop' (default; for mutation results): unknown fields are dropped with a warning and an unknown
+   *    enum value makes the document invalid;
+   *  - 'refuse' (for a STORED file): they were written by a newer build that kept schemaVersion, so the
+   *    document is refused as AWM-CFG-004 { reason: 'newer-schema', unknownContent: true } instead of
+   *    being repaired (which would destroy the newer build's data at the next write) or taken for
+   *    corrupt (which would move the file aside). A document with any other problem stays 'invalid'.
+   */
+  readonly unknownContent?: 'drop' | 'refuse';
 }
 
 export interface RegistryValidationResult {
@@ -224,6 +240,9 @@ export function validateRegistry(
 ): RegistryValidationResult {
   const validation = new Validation(options.platform ?? process.platform);
   const document = readDocument(validation, raw);
+  if (options.unknownContent === 'refuse' && validation.hasOnlyUnknownContent()) {
+    throw validation.newerContentError();
+  }
   const error = validation.error();
   if (error !== undefined) throw error;
   return { document, warnings: validation.warnings };
@@ -250,8 +269,36 @@ export function isIsoTimestamp(value: string): boolean {
 class Validation {
   readonly issues: Issue[] = [];
   readonly warnings: string[] = [];
+  /** Fields this build does not know (dropped from the sanitized copy). */
+  unknownFields = 0;
 
   constructor(readonly platform: NodeJS.Platform) {}
+
+  /**
+   * True when everything wrong with the document is content this build does not know: unknown fields
+   * and/or unknown enum values, and nothing else. That is what a newer build writes, not damage.
+   */
+  hasOnlyUnknownContent(): boolean {
+    const unknownValues = this.issues.filter((issue) => issue.problem === 'unknown-value').length;
+    if (unknownValues !== this.issues.length) return false;
+    return unknownValues > 0 || this.unknownFields > 0;
+  }
+
+  /** AWM-CFG-004 { reason: 'newer-schema' } for unknown content under the current schemaVersion. */
+  newerContentError(): AwmError {
+    const [first] = this.issues;
+    return new AwmError('AWM-CFG-004', {
+      details: {
+        reason: 'newer-schema',
+        schemaVersion: REGISTRY_SCHEMA_VERSION,
+        supportedSchemaVersion: REGISTRY_SCHEMA_VERSION,
+        unknownContent: true,
+        unknownFields: this.unknownFields,
+        unknownValues: this.issues.length,
+        ...(first === undefined ? {} : { field: displayField(first.field) }),
+      },
+    });
+  }
 
   fail(field: string, problem: FieldProblem): void {
     this.issues.push({ field, problem });
@@ -307,8 +354,9 @@ class ObjectReader {
       return undefined;
     }
     for (const key of Object.keys(value)) {
-      if (!fields.includes(key))
-        validation.warn(childPath(path, safeFieldName(key)), UNKNOWN_FIELD);
+      if (fields.includes(key)) continue;
+      validation.unknownFields += 1;
+      validation.warn(childPath(path, safeFieldName(key)), UNKNOWN_FIELD);
     }
     return new ObjectReader(validation, value, path);
   }

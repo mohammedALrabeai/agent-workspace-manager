@@ -3,19 +3,51 @@
 All notable changes to this project are documented here. The format follows Keep a Changelog; versions
 follow Semantic Versioning.
 
-## [Unreleased] — 0.1.0 (development)
+## [1.0.0-rc.1] — 2026-12-03 (release candidate, not published)
+
+First release candidate. It becomes 1.0.0 only when the release criteria are met
+(`docs/releases/RELEASE_CRITERIA.md`): manual validation with real accounts, the CI matrix on Windows and
+Linux, and the owner's decisions are still open.
 
 ### Added
 
-- Project foundation: strict TypeScript, esbuild, ESLint security guardrails, vitest projects, CI matrix,
-  manual release workflow with Trusted Publishing, secret/bidi/control-character scanner.
-- Phase 00 research (7 areas, adversarially verified) and technical feasibility synthesis.
-- Architecture, ADR-0001…0015, specifications, security model, STRIDE threat model, testing strategy.
-- Core infrastructure: safe file system (atomic writes, no-follow reads, owned-root deletion, locks),
-  process runner (no shell, timeouts with never-kill abandon policy, output caps), platform/path service.
-- Security validators, workspace trust guard, typed settings.
-- UI contract: 55 commands, 5 views, walkthrough, English and Arabic manifest strings.
+- **Accounts:** import the account you already use without signing out, add isolated accounts
+  (`~/.claude-clients/<name>`), discover existing account folders, verify sign-ins through Claude Code
+  (`claude auth status`), detect signed-out, expired, mismatched and environment-overridden accounts,
+  rename, color, default account, remove from the manager without deleting anything, guided archive.
+- **Sign-in:** always inside Claude Code in a visible terminal; one sign-in per account at a time.
+- **Windows and terminals:** one account per window for terminals, "Open Claude Code in Terminal",
+  "Open Terminal with Account", status bar item with selected-versus-verified states.
+- **Claude Code panel:** apply an account to the official panel on explicit, profile-wide confirmation,
+  with a backup and "Restore the Previous Claude Code Panel Account".
+- **Workspaces:** assign accounts to projects (stored locally, never in the project), Git worktree
+  inheritance, relink moved workspaces, no silent fallback when an assigned account is unavailable.
+- **Sessions:** list, search and filter local conversations per account, resume, continue latest.
+- **History policy:** isolated by default; per-project sharing for selected accounts; advanced global
+  sharing; continue a conversation in another account (fork) or import a copy, each after a consent dialog
+  that names both accounts.
+- **Backup and recovery:** automatic backups before sensitive changes, manual backups, verification,
+  selective restore with quarantine, journaled operations with roll-back after a crash, "Restore Original
+  VS Code Settings", "Restore Safe Configuration".
+- **Diagnostics:** 33 checks (installation, compatibility, environment, accounts, settings, workspace,
+  history, backups, recovery) and a redacted report with preview.
+- **Interface:** native views (Accounts, Workspaces, Sessions, Settings & Tools, Diagnostics), 55 commands,
+  getting-started walkthrough, English and Arabic.
+- **Documentation:** user guide (English and Arabic), privacy and security policies, Marketplace listing
+  draft and publishing checklist.
 
 ### Security
 
-- No credential handling, no network code, no shell execution, no silent deletion by design.
+- No credential handling, no network code, no telemetry, no shell execution, no silent deletion; enforced
+  by lint rules and by static invariant tests over the product sources.
+- Workspace Trust: switching accounts, starting Claude Code, importing or sharing history and changing
+  settings are blocked in Restricted Mode; every execution-relevant setting is machine-scoped.
+- Imports are bound to the content the user confirmed, restricted conversations are never moved, and an
+  interrupted import can no longer leave a partial conversation behind (fixes from the data-safety
+  review; see `docs/releases/SECURITY_REPORT.md`).
+- The registry file tolerates windows of different extension versions: content written by a newer version
+  is never stripped or moved aside, and a backup is never restored over it.
+
+### Known limitations
+
+See README "Known limitations" and `docs/progress/KNOWN_ISSUES.md`. Tested on macOS only so far.

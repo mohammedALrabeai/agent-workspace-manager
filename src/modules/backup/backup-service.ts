@@ -55,6 +55,7 @@ import type {
   BackupService,
   BackupSummary,
   BackupVerification,
+  RestoreGuard,
   RestoreOptions,
   RestoreReport,
   RetentionPolicy,
@@ -64,6 +65,14 @@ import type {
 export const DEFAULT_MAX_BACKUP_BYTES = 2 * 1024 ** 3;
 /** An incomplete backup whose marker is older than this is removable even if its pid is alive again. */
 export const DEFAULT_INCOMPLETE_BACKUP_STALE_MS = 24 * 60 * 60 * 1000;
+/**
+ * A backup folder without a marker is abandoned only when it is older than this: every backup is
+ * marker-less for the instant between creating its folder and writing the marker, and another window's
+ * retention must not take that instant for an abandoned backup.
+ */
+export const MARKERLESS_BACKUP_GRACE_MS = 5 * 60 * 1000;
+/** Folder in the data root in which a restore stages the file it is about to put in place. */
+export const RESTORE_STAGING_DIRECTORY = 'restore-staging';
 
 const BACKUPS_DIRECTORY = 'backups';
 const FILES_DIRECTORY = 'files';
@@ -101,6 +110,8 @@ export interface FileBackupServiceDeps {
   readonly pid?: number;
   /** Liveness probe for marker owners (default: signal-0 probe). */
   readonly isPidAlive?: (pid: number) => boolean;
+  /** Owners of files that must be restored under their own protection (e.g. the registry lock). */
+  readonly restoreGuards?: readonly RestoreGuard[];
   /** See {@link DEFAULT_INCOMPLETE_BACKUP_STALE_MS}. */
   readonly incompleteStaleAfterMs?: number;
 }
@@ -209,6 +220,8 @@ export class FileBackupService implements BackupService {
   private readonly pid: number;
   private readonly isPidAlive: (pid: number) => boolean;
   private readonly incompleteStaleAfterMs: number;
+  private readonly restoreGuards: readonly RestoreGuard[];
+  private readonly stagingRoot: string;
   /** Backups this instance is writing right now (never removed by retention). */
   private readonly active = new Set<string>();
 
@@ -216,6 +229,7 @@ export class FileBackupService implements BackupService {
     this.platform = deps.platform ?? process.platform;
     const dataRoot = requireAbsolutePath(deps.dataRoot, 'dataRoot');
     this.rootPath = path.join(dataRoot, BACKUPS_DIRECTORY);
+    this.stagingRoot = path.join(dataRoot, RESTORE_STAGING_DIRECTORY);
     this.fs = deps.fs;
     this.clock = deps.clock;
     this.ids = deps.ids;
@@ -232,6 +246,7 @@ export class FileBackupService implements BackupService {
       });
     this.pid = requirePositiveInteger(deps.pid ?? process.pid, 'pid');
     this.isPidAlive = deps.isPidAlive ?? isProcessAlive;
+    this.restoreGuards = deps.restoreGuards ?? [];
     this.incompleteStaleAfterMs = requirePositiveInteger(
       deps.incompleteStaleAfterMs ?? DEFAULT_INCOMPLETE_BACKUP_STALE_MS,
       'incompleteStaleAfterMs',
@@ -612,15 +627,23 @@ export class FileBackupService implements BackupService {
       selection.recordedDirectories,
       selection.refused,
     );
-    for (const directory of selection.directories) {
-      await this.attempt(run, directory, () => this.restoreDirectory(run, directory));
-    }
-    for (const file of selection.files) {
-      await this.attempt(run, file.originalPath, () => this.restoreFile(run, manifest.id, file));
-    }
-    for (const link of selection.links) {
-      await this.attempt(run, link.originalPath, () => this.restoreLink(run, link));
-    }
+    const restoreEntries = async (): Promise<void> => {
+      for (const directory of selection.directories) {
+        await this.attempt(run, directory, () => this.restoreDirectory(run, directory));
+      }
+      for (const file of selection.files) {
+        await this.attempt(run, file.originalPath, () => this.restoreFile(run, manifest.id, file));
+      }
+      for (const link of selection.links) {
+        await this.attempt(run, link.originalPath, () => this.restoreLink(run, link));
+      }
+    };
+    // A guard that refuses (throws before running the action) stops the whole restore: nothing was
+    // written yet, and restoring the rest without the guarded file would be a half-applied restore.
+    const guarded = this.restoreGuards
+      .filter((guard) => selection.files.some((file) => guard.covers(file.originalPath)))
+      .reduceRight<() => Promise<void>>((next, guard) => () => guard.run(next), restoreEntries);
+    await guarded();
     this.logger.info('Backup restored', {
       backupId: manifest.id,
       files: run.restoredFiles,
@@ -753,10 +776,44 @@ export class FileBackupService implements BackupService {
       run.restoredFiles += 1;
       return;
     }
-    if (current !== undefined) await this.moveAside(run, target);
+    if (current !== undefined) {
+      await this.replaceWithBackup(run, source, target);
+      run.restoredFiles += 1;
+      return;
+    }
     await this.ensureParent(target);
     await this.fs.copyFile(source, target);
     run.restoredFiles += 1;
+  }
+
+  /**
+   * Replaces an existing entry with the backup's file. The backup content is staged in the data root
+   * first, so the target is absent only for the instant between two renames - not for the duration of a
+   * copy, during which another window would see (and could act on) a missing file. The current entry
+   * goes to the quarantine; nothing is overwritten (the final rename refuses an occupied name). The
+   * staged copy is the extension's own file in its own folder and is removed when it was not published.
+   */
+  private async replaceWithBackup(run: RestoreRun, source: string, target: string): Promise<void> {
+    await this.fs.mkdirp(this.stagingRoot, DIRECTORY_MODE);
+    const staged = path.join(this.stagingRoot, this.ids.uuid());
+    await this.fs.copyFile(source, staged);
+    try {
+      await this.moveAside(run, target);
+      await this.fs.rename(staged, target);
+    } catch (error) {
+      await this.discardStaged(staged);
+      throw error;
+    }
+  }
+
+  private async discardStaged(staged: string): Promise<void> {
+    try {
+      if ((await this.fs.lstat(staged)) !== undefined) {
+        await this.fs.removeOwned(staged, { roots: [this.stagingRoot] });
+      }
+    } catch (error) {
+      this.logger.error('A staged restore copy could not be removed', error);
+    }
   }
 
   private async restoreLink(run: RestoreRun, link: BackupLinkEntry): Promise<void> {
@@ -824,8 +881,14 @@ export class FileBackupService implements BackupService {
       }
     }
     for (const id of policy.protectedBackupIds ?? []) doomed.delete(id);
+    const incomplete = new Set(
+      folders.filter((folder) => folder.state === 'incomplete').map((folder) => folder.id),
+    );
     const removed: string[] = [];
     for (const id of doomed) {
+      // Earlier removals take time: an incomplete folder is looked at again right before it goes, so a
+      // backup whose owner wrote its marker (or finished it) in the meantime is left alone.
+      if (incomplete.has(id) && !(await this.isStillAbandoned(id))) continue;
       if (await this.removeQuietly(id)) removed.push(id);
     }
     if (removed.length > 0) {
@@ -834,12 +897,33 @@ export class FileBackupService implements BackupService {
     return removed;
   }
 
+  /** The second look of applyRetention: still no manifest, and still abandoned by the current time. */
+  private async isStillAbandoned(id: string): Promise<boolean> {
+    if ((await this.fs.lstat(this.manifestPath(id))) !== undefined) return false;
+    return this.isAbandoned(id, this.clock.now().getTime());
+  }
+
   private async isAbandoned(id: string, now: number): Promise<boolean> {
     if (this.active.has(id)) return false;
+    // No marker FILE yet: maybe a brand-new backup. A marker that exists but cannot be understood is
+    // never a backup in progress (markers are written atomically), so that one is abandoned.
+    if ((await this.fs.lstat(this.markerPath(id))) === undefined) {
+      return this.isOlderThanGrace(id, now);
+    }
     const marker = await this.readMarker(id);
     if (marker === undefined || marker.pid === this.pid || !this.isPidAlive(marker.pid))
       return true;
     return now - Date.parse(marker.startedAt) >= this.incompleteStaleAfterMs;
+  }
+
+  /**
+   * A folder without a marker: abandoned unless it is young. Another process may have created it a
+   * moment ago and be about to write its marker (see MARKERLESS_BACKUP_GRACE_MS).
+   */
+  private async isOlderThanGrace(id: string, now: number): Promise<boolean> {
+    const info = await this.fs.lstat(this.folderPath(id));
+    if (info === undefined) return false; // gone meanwhile: nothing to remove
+    return now - info.mtimeMs >= MARKERLESS_BACKUP_GRACE_MS;
   }
 
   private async readMarker(id: string): Promise<Marker | undefined> {

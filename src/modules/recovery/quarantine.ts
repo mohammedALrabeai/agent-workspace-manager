@@ -226,7 +226,11 @@ export class Quarantine {
   async moveBack(entry: QuarantineEntry): Promise<MoveBackOutcome> {
     const original = requireAbsolutePath(entry.originalPath, 'originalPath');
     const location = this.parseQuarantinedPath(entry.quarantinedPath);
-    if ((await this.fs.lstat(location.path)) === undefined) return 'not-in-quarantine';
+    if ((await this.fs.lstat(location.path)) === undefined) {
+      // A move interrupted between writing the record and the rename leaves a record without an item.
+      await this.discardOrphanRecord(this.recordPath(location.label, location.name));
+      return 'not-in-quarantine';
+    }
     if ((await this.fs.lstat(original)) !== undefined) return 'original-occupied';
     await this.fs.mkdirp(path.dirname(original));
     await this.fs.rename(location.path, original);
@@ -329,6 +333,10 @@ export class Quarantine {
     }
     requireSafeName(label, 'quarantinedPath');
     return { path: resolved, label, name };
+  }
+
+  private async discardOrphanRecord(recordPath: string): Promise<void> {
+    if ((await this.fs.lstat(recordPath)) !== undefined) await this.discardRecord(recordPath);
   }
 
   private async discardRecord(recordPath: string): Promise<void> {

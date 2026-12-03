@@ -11,7 +11,11 @@ import {
   JournalTransactionManager,
   type ValidatingStepHandler,
 } from '../../../../src/modules/recovery/transaction-manager';
-import type { StepHandler, TransactionRequest } from '../../../../src/modules/recovery/types';
+import {
+  withResidue,
+  type StepHandler,
+  type TransactionRequest,
+} from '../../../../src/modules/recovery/types';
 import type { IdGenerator } from '../../../../src/shared/clock';
 import {
   expectAwmError,
@@ -93,6 +97,17 @@ function recorder(events: string[], action = ACTION): ValidatingStepHandler {
     undo: async (params) => {
       events.push(`undo:${params.id}`);
       if (params.failUndo === 'yes') throw new AwmError('AWM-FS-010', { details: { reason: 't' } });
+    },
+  };
+}
+
+/** Records how each undo was called: "<id>:<completed|interrupted>". */
+function contextRecorder(contexts: string[], action = ACTION): StepHandler {
+  return {
+    action,
+    execute: async () => undefined,
+    undo: async (params, context) => {
+      contexts.push(`${params.id}:${context?.executed ?? 'none'}`);
     },
   };
 }
@@ -197,7 +212,7 @@ describe('run', () => {
       expect(fs.statSync(journalPath(dataRoot, result.id)).mode & 0o777).toBe(0o600);
   });
 
-  it('writes the journal as planned, then running, before the first step and after each step', async () => {
+  it('writes the journal as planned, then running, and marks every step started before it executes', async () => {
     const faulty = new FaultyFileSystem(new NodeFileSystem());
     const seen: string[] = [];
     const dataRoot = path.join(tmp(), 'data');
@@ -212,7 +227,8 @@ describe('run', () => {
     const { manager } = setup({ fs: faulty, handlers: [observer] });
     await manager.run({ operation: 'op', steps: [step('a'), step('b')] });
 
-    expect(seen).toEqual(['a:running:pending,pending', 'b:running:done,pending']);
+    // F1: the step in flight is 'started' ON DISK while it executes (write-ahead intent).
+    expect(seen).toEqual(['a:running:started,pending', 'b:running:done,started']);
     const [first] = faulty.callsTo('writeTextAtomic');
     expect((JSON.parse(String(first?.[1])) as TransactionJournal).status).toBe('planned');
     expect(first?.[2]).toMatchObject({ exclusive: true, mode: 0o600 });
@@ -307,6 +323,44 @@ describe('run', () => {
       'failed',
       'skipped',
     ]);
+  });
+
+  it("marks a step that failed cleanly as 'failed' and does not undo it", async () => {
+    const { manager, dataRoot, events } = setup();
+    await expectAwmError(
+      manager.run({ operation: 'op', steps: [step('a'), step('b', { failExecute: 'awm' })] }),
+      'AWM-FS-003',
+    );
+    expect(events).toEqual(['exec:a', 'exec:b', 'undo:a']);
+    const onDisk = readJournalFile(dataRoot, uuidOf(1));
+    expect(onDisk.status).toBe('rolled-back');
+    expect(onDisk.steps.map((s) => s.status)).toEqual(['undone', 'failed']);
+  });
+
+  it("keeps a failed step that left something behind as 'started', undoes it and ends 'failed' when that fails", async () => {
+    const events: string[] = [];
+    const leaky: StepHandler = {
+      action: ACTION,
+      execute: async (params) => {
+        events.push(`exec:${params.id}`);
+        if (params.leak === 'yes') throw withResidue(new AwmError('AWM-FS-003'));
+      },
+      undo: async (params, context) => {
+        events.push(`undo:${params.id}:${context?.executed ?? 'none'}`);
+        if (params.leak === 'yes') throw new AwmError('AWM-FS-003', { details: { reason: 't' } });
+      },
+    };
+    const { manager, dataRoot } = setup({ handlers: [leaky] });
+    const error = await expectAwmError(
+      manager.run({ operation: 'op', steps: [step('a'), step('b', { leak: 'yes' }), step('c')] }),
+      'AWM-TX-002',
+    );
+    expect(error.details).toMatchObject({ failedUndos: 1, firstFailedStep: 1 });
+    expect(events).toEqual(['exec:a', 'exec:b', 'undo:b:interrupted', 'undo:a:completed']);
+    const onDisk = readJournalFile(dataRoot, uuidOf(1));
+    // F4: a journal whose failed step could not be cleaned up is never called rolled back.
+    expect(onDisk.status).toBe('failed');
+    expect(onDisk.steps.map((s) => s.status)).toEqual(['undone', 'started', 'skipped']);
   });
 
   it('maps a non-AwmError step failure to AWM-INT-001', async () => {
@@ -406,7 +460,9 @@ describe('run', () => {
     expect(incomplete.map((j) => j.id)).toEqual([uuidOf(1)]);
     const recovered = await manager.rollback(uuidOf(1));
     expect(recovered.status).toBe('rolled-back');
-    expect(events).toEqual(['exec:a', 'exec:b', 'undo:a', 'undo:a']);
+    // On disk step b is still 'started' (its clean failure could not be journaled): recovery cannot know
+    // that it left nothing behind and undoes it as well.
+    expect(events).toEqual(['exec:a', 'exec:b', 'undo:a', 'undo:b', 'undo:a']);
   });
 
   it('does not create the journal when the initial write fails', async () => {
@@ -419,7 +475,7 @@ describe('run', () => {
 });
 
 describe('findIncomplete', () => {
-  it('lists abandoned non-terminal journals, newest first', async () => {
+  it('lists abandoned non-terminal journals and failed rollbacks, newest first', async () => {
     const { manager, dataRoot, clock } = setup({ staleAfterMs: 60_000 });
     const at = (minutes: number): string =>
       new Date(Date.parse(T0) + minutes * 60_000).toISOString();
@@ -449,13 +505,17 @@ describe('findIncomplete', () => {
 
     const found = await manager.findIncomplete();
 
+    // F8: a 'failed' journal (19) needs manual recovery and stays listed until it is resolved.
     expect(found.map((j) => j.id)).toEqual([
       uuidOf(14),
       uuidOf(13),
       uuidOf(12),
       uuidOf(11),
+      uuidOf(19),
       uuidOf(16),
     ]);
+    await manager.markResolved(uuidOf(19));
+    expect((await manager.findIncomplete()).map((j) => j.id)).not.toContain(uuidOf(19));
   });
 
   it('returns nothing without a journals folder and skips unreadable or foreign files', async () => {
@@ -496,27 +556,100 @@ describe('findIncomplete', () => {
 });
 
 describe('rollback', () => {
-  it('undoes the done steps of an abandoned journal, claims it and keeps pending steps', async () => {
-    const { manager, dataRoot, events } = setup();
+  it('undoes the done steps and the started step of an abandoned journal, claims it and keeps pending steps', async () => {
+    const contexts: string[] = [];
+    const { manager, dataRoot, events } = setup({ handlers: [contextRecorder(contexts)] });
     writeJournal(
       dataRoot,
       journal(uuidOf(31), {
-        steps: [journalStep(0, 'done'), journalStep(1, 'done'), journalStep(2, 'pending')],
+        steps: [
+          journalStep(0, 'done'),
+          journalStep(1, 'done'),
+          journalStep(2, 'started'),
+          journalStep(3, 'pending'),
+        ],
       }),
       uuidOf(31),
     );
 
     const result = await manager.rollback(uuidOf(31));
 
-    expect(events).toEqual(['undo:s1', 'undo:s0']);
+    // F1: the step that was in flight may have had an effect: it is undone first, as 'interrupted'.
+    expect(contexts).toEqual(['s2:interrupted', 's1:completed', 's0:completed']);
+    expect(events).toEqual([]);
     expect(result.status).toBe('rolled-back');
     expect(result.ownerPid).toBe(OWN_PID);
-    expect(result.steps.map((s) => s.status)).toEqual(['undone', 'undone', 'pending']);
+    expect(result.steps.map((s) => s.status)).toEqual(['undone', 'undone', 'undone', 'pending']);
     expect(readJournalFile(dataRoot, uuidOf(31))).toEqual(result);
 
     const again = await manager.rollback(uuidOf(31));
     expect(again).toEqual(result);
-    expect(events).toHaveLength(2);
+    expect(contexts).toHaveLength(3);
+  });
+
+  it('treats the first pending step of a running journal without a started step as the one in flight (journals of older versions)', async () => {
+    const contexts: string[] = [];
+    const { manager, dataRoot } = setup({ handlers: [contextRecorder(contexts)] });
+    writeJournal(
+      dataRoot,
+      journal(uuidOf(51), {
+        steps: [journalStep(0, 'done'), journalStep(1, 'pending'), journalStep(2, 'pending')],
+      }),
+      uuidOf(51),
+    );
+    const result = await manager.rollback(uuidOf(51));
+    expect(contexts).toEqual(['s1:interrupted', 's0:completed']);
+    expect(result.status).toBe('rolled-back');
+    expect(result.steps.map((s) => s.status)).toEqual(['undone', 'undone', 'pending']);
+  });
+
+  it('undoes nothing of a journal that never left the planned state', async () => {
+    const contexts: string[] = [];
+    const { manager, dataRoot } = setup({ handlers: [contextRecorder(contexts)] });
+    writeJournal(
+      dataRoot,
+      journal(uuidOf(52), {
+        status: 'planned',
+        steps: [journalStep(0, 'pending'), journalStep(1, 'pending')],
+      }),
+      uuidOf(52),
+    );
+    const result = await manager.rollback(uuidOf(52));
+    expect(contexts).toEqual([]);
+    expect(result.status).toBe('rolled-back');
+    expect(result.steps.map((s) => s.status)).toEqual(['pending', 'pending']);
+  });
+
+  it("ends 'failed', never 'rolled-back', when the step in flight cannot be undone", async () => {
+    const { manager, dataRoot } = setup();
+    writeJournal(
+      dataRoot,
+      journal(uuidOf(53), {
+        steps: [
+          journalStep(0, 'done'),
+          { ...journalStep(1, 'started'), params: { id: 's1', failUndo: 'yes' } },
+        ],
+      }),
+      uuidOf(53),
+    );
+    const error = await expectAwmError(manager.rollback(uuidOf(53)), 'AWM-TX-002');
+    expect(error.details).toMatchObject({ failedUndos: 1, firstFailedStep: 1 });
+    const onDisk = readJournalFile(dataRoot, uuidOf(53));
+    expect(onDisk.status).toBe('failed');
+    expect(onDisk.steps.map((s) => s.status)).toEqual(['undone', 'started']);
+    expect((await manager.findIncomplete()).map((j) => j.id)).toEqual([uuidOf(53)]);
+  });
+
+  it('refuses to roll back a journal the user marked as resolved', async () => {
+    const { manager, dataRoot, events } = setup();
+    writeJournal(
+      dataRoot,
+      journal(uuidOf(54), { status: 'resolved', steps: [journalStep(0, 'done')] }),
+      uuidOf(54),
+    );
+    const error = await expectAwmError(manager.rollback(uuidOf(54)), 'AWM-VAL-001');
+    expect(error.details.reason).toBe('journal-resolved');
+    expect(events).toEqual([]);
   });
 
   it('refuses committed journals and journals another live process is working on', async () => {

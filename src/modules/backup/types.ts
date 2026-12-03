@@ -47,6 +47,18 @@ export interface RestoreOptions {
   readonly preserveCurrent?: boolean;
 }
 
+/**
+ * Lets the owner of a file serialize a restore of that file with its own writers. The registry file is
+ * the example: it is only ever written under the registry lock, so restoring it must hold that lock too
+ * (and must not happen at all while the file belongs to a newer version of the extension).
+ */
+export interface RestoreGuard {
+  /** True when the guard is responsible for this original path of a backup entry. */
+  covers(originalPath: string): boolean;
+  /** Runs the restore under the owner's protection; may refuse by throwing before `action` runs. */
+  run<T>(action: () => Promise<T>): Promise<T>;
+}
+
 export interface RestoreReport {
   readonly restoredFiles: number;
   readonly restoredLinks: number;

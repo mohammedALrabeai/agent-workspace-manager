@@ -161,8 +161,27 @@ describe('requirePlan', () => {
     ['copy destination', { ...PLAN, copies: [{ source: '/a', destination: 'b', kind: 'file' }] }],
     ['bytes', { ...PLAN, bytes: '100' }],
     ['blockers', { ...PLAN, blockers: [1] }],
+    ['source identity', { ...PLAN, sourceIdentity: 'abc' }],
+    ['source hash', { ...PLAN, sourceIdentity: { sizeBytes: 1, mtimeMs: 1, sha256: 'ABC' } }],
+    [
+      'source size',
+      { ...PLAN, sourceIdentity: { sizeBytes: -1, mtimeMs: 1, sha256: 'a'.repeat(64) } },
+    ],
+    [
+      'source time',
+      { ...PLAN, sourceIdentity: { sizeBytes: 1, mtimeMs: '1', sha256: 'a'.repeat(64) } },
+    ],
   ])('refuses a plan with an invalid %s', (_label, value) => {
     expectThrownAwmError(() => requirePlan(value, 'linux'), 'AWM-VAL-001');
+  });
+
+  it('accepts the content identity a plan was confirmed with and the volume blocker', () => {
+    const bound = {
+      ...PLAN,
+      blockers: ['target-on-other-volume' as const],
+      sourceIdentity: { sizeBytes: 10, mtimeMs: 1_796_212_800_000.5, sha256: 'a'.repeat(64) },
+    };
+    expect(requirePlan(bound, 'linux')).toBe(bound);
   });
 });
 

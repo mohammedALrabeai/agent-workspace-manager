@@ -61,7 +61,11 @@ export interface JournalStep {
   readonly action: string; // machine-readable step type, e.g. "move-file", "create-link"
   readonly description: string; // English, redacted
   readonly params: Readonly<Record<string, string>>;
-  readonly status: 'pending' | 'done' | 'undone' | 'failed' | 'skipped';
+  /**
+   * 'started' is written BEFORE the step executes: after a crash such a step may have had an effect and
+   * is undone with an identity check. 'failed' means the step failed and left nothing behind.
+   */
+  readonly status: 'pending' | 'started' | 'done' | 'undone' | 'failed' | 'skipped';
 }
 
 export interface TransactionJournal {

@@ -8,7 +8,9 @@ workflow is manual, runs in a protected environment and needs an approval.
 - [ ] Approve the licence (MIT is proposed; `LICENSE`).
 - [ ] Approve the product icon (`resources/icons/icon.png`) or choose the Intshar mark instead.
 - [ ] Approve the status bar label style (account name only, no product-name prefix; ADR-0014).
-- [ ] Provide the real repository URL (replaces the placeholder in `package.json`: `repository`, `bugs`).
+- [x] Repository URL: `github.com/mohammedALrabeai/agent-workspace-manager` (private for now).
+- [ ] Make the repository public before publishing (the Marketplace page links to its files).
+- [ ] After the transfer to the Intshar organization: update `package.json` (`repository`, `bugs`).
 - [ ] Provide the support, security and privacy contact addresses (`SECURITY.md`, `PRIVACY.md`, README).
 - [ ] Confirm the publisher's legal name and signatory for the Marketplace publisher agreement.
 - [ ] Have the Arabic legal texts reviewed (`README.md`, walkthrough legal page, About notice).

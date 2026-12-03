@@ -8,21 +8,39 @@
 //
 //   npm run test:e2e                      build, then run both configurations
 //   npm run test:e2e -- --label minimum   build, then run one configuration
+//   npm run test:e2e:vsix -- <file.vsix>  build the tests, then run them against a package's content
 import { defineConfig } from '@vscode/test-cli';
-import { prepareE2eRoot } from './scripts/e2e/prepare.mjs';
+import { readdirSync } from 'node:fs';
+import path from 'node:path';
+import { PACKAGED_VSIX_VARIABLE, prepareE2eRoot, unpackVsix } from './scripts/e2e/prepare.mjs';
 
 const CONFIGURATIONS = [
   { label: 'stable', version: 'stable' },
   { label: 'minimum', version: '1.94.0' },
 ];
 
+// `npm run test:e2e:vsix -- <file.vsix>`: the same tests against the unpacked CONTENT of a package.
+const packagedVsix = process.env[PACKAGED_VSIX_VARIABLE];
+if (packagedVsix) {
+  CONFIGURATIONS.push({ label: 'packaged', version: 'stable', vsix: path.resolve(packagedVsix) });
+}
+
+/** The compiled test files of a folder outside the repository, by name (patterns are repository-relative). */
+function compiledTestsIn(directory) {
+  return readdirSync(directory, { recursive: true })
+    .filter((name) => name.endsWith('.test.js'))
+    .map((name) => path.join(directory, name));
+}
+
 export default defineConfig(
-  CONFIGURATIONS.map(({ label, version }) => {
+  CONFIGURATIONS.map(({ label, version, vsix }) => {
     const isolated = prepareE2eRoot(label);
+    const packaged = vsix ? unpackVsix(vsix, isolated.root) : undefined;
     return {
       label,
       version,
-      files: 'out/e2e/**/*.test.js',
+      ...(packaged ? { extensionDevelopmentPath: packaged } : {}),
+      files: packaged ? compiledTestsIn(path.join(packaged, 'out', 'e2e')) : 'out/e2e/**/*.test.js',
       workspaceFolder: isolated.workspace,
       launchArgs: isolated.launchArgs,
       env: isolated.env,

@@ -270,6 +270,7 @@ export class SessionHarness {
       logger: this.logger,
       workspaceFolders: () => this.workspaceFolders,
       currentWorkspace: async () => this.currentWorkspace,
+      quarantineRoot: this.quarantine.rootPath,
     });
     this.resume = new DefaultResumeService({
       accounts: this.accountService,

@@ -1,16 +1,18 @@
 /**
  * Journaled step handlers of the copy import (ADR-0004, HISTORY_SHARING_SPECIFICATION.md §3).
  *
- * The copy import runs as ONE transaction: mkdir → copy transcript → copy sidecars → set mtime → verify
- * SHA-256 → provenance record. Setting the time, verifying the copy and recording provenance are steps of
- * that same journal (not code after it) because a committed journal can no longer be rolled back: a
- * checksum mismatch or a failed registry write must undo every copy (moved to the quarantine) and every
+ * The copy import runs as ONE transaction: mkdir → copy transcript → copy sidecars → set mtime →
+ * provenance record. The copy steps verify what they wrote against the confirmed SHA-256 before they
+ * publish it (fs.copy-file / fs.copy-dir of the recovery module); setting the time and recording
+ * provenance are steps of that same journal (not code after it) because a committed journal can no longer
+ * be rolled back: a failed registry write must undo every copy (moved to the quarantine) and every
  * folder the import created. The handlers re-derive everything from their params, so a transaction
  * interrupted by a crash can be rolled back from the journal alone:
  *  - session.set-times: sets atime/mtime of the copied transcript to the import time (lutimes, never
  *    through a link) so the target account's retention sweep does not delete it at once. Undo: nothing (the
  *    copy itself is quarantined by the copy step's undo);
- *  - session.verify-sha256: AWM-FS-009 when the copy differs from the source hash. Undo: nothing;
+ *  - session.verify-sha256: AWM-FS-009 when the copy differs from the source hash. Undo: nothing. No
+ *    longer planned (the copy step verifies before publishing); kept for journals of older versions;
  *  - session.record-import: appends the provenance record to the registry (capped at MAX_IMPORT_RECORDS,
  *    oldest dropped). Undo: removes that record again (idempotent).
  */

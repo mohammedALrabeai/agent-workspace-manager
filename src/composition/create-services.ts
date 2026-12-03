@@ -72,6 +72,7 @@ import { randomIds, systemClock, type Clock, type IdGenerator } from '../shared/
 import type { AppServices } from '../ui/app-services';
 import { AccountFacts } from './account-facts';
 import { discoveryOptions, DiscoveryRuntime } from './discovery-runtime';
+import { registryRestoreGuard } from './registry-restore-guard';
 import { CatalogRefreshingImports } from './session-imports';
 import { WindowFolders } from './window-folders';
 
@@ -302,7 +303,15 @@ function compose(
     }),
   );
   const quarantine = new Quarantine({ fs, clock, ids, dataRoot, logger });
-  const backup = new FileBackupService({ fs, clock, ids, dataRoot, logger, quarantine });
+  const backup = new FileBackupService({
+    fs,
+    clock,
+    ids,
+    dataRoot,
+    logger,
+    quarantine,
+    restoreGuards: [registryRestoreGuard(registry, process.platform)],
+  });
   const transactions = new JournalTransactionManager({
     fs,
     clock,
@@ -354,6 +363,7 @@ function compose(
       logger,
       workspaceFolders: () => folders.current(),
       currentWorkspace,
+      quarantineRoot: quarantine.rootPath,
     }),
     sessions,
   );

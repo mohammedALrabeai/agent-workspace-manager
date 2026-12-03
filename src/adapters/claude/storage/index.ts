@@ -42,3 +42,8 @@ export {
   type BoundedTranscriptReaderOptions,
 } from './transcript-reader';
 export { KNOWN_RECORD_TYPES } from './transcript-scan';
+export {
+  MAX_SCANNED_LINE_BYTES,
+  TranscriptOwnershipScanner,
+  type TranscriptOwnership,
+} from './ownership-scan';

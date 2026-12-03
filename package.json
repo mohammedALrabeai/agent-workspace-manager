@@ -12,10 +12,10 @@
   "homepage": "https://intshar.sa",
   "repository": {
     "type": "git",
-    "url": "https://github.com/intshar/agent-workspace-manager.git"
+    "url": "https://github.com/mohammedALrabeai/agent-workspace-manager.git"
   },
   "bugs": {
-    "url": "https://github.com/intshar/agent-workspace-manager/issues"
+    "url": "https://github.com/mohammedALrabeai/agent-workspace-manager/issues"
   },
   "engines": {
     "vscode": "^1.94.0"
@@ -922,6 +922,7 @@
     "test:all": "vitest run",
     "test:coverage": "vitest run --coverage",
     "test:e2e": "npm run build:dev && npm run build:e2e && node scripts/e2e/run.mjs",
+    "test:e2e:vsix": "npm run build:e2e && node scripts/e2e/run.mjs --vsix",
     "audit": "npm audit --audit-level=high",
     "secrets:scan": "node scripts/secret-scan.mjs",
     "l10n:export": "npx @vscode/l10n-dev export --outDir ./l10n ./src",

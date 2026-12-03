@@ -38,6 +38,7 @@ const IMPORT_BLOCKERS: readonly ImportBlocker[] = [
   'unsupported-cli',
   'session-unhealthy',
   'untrusted-workspace',
+  'target-on-other-volume',
 ];
 const IMPORT_WARNINGS: readonly ImportWarning[] = [
   'organization-mismatch',
@@ -47,6 +48,7 @@ const IMPORT_WARNINGS: readonly ImportWarning[] = [
   'checkpoints-not-copied',
   'target-signed-out',
 ];
+const SHA256_HEX = /^[0-9a-f]{64}$/;
 /** Separators, the drive/alternate-stream colon and NUL never occur in one folder name. */
 const UNSAFE_SEGMENT_CHARACTER = /[/\\:\0]/;
 
@@ -215,7 +217,21 @@ export function requirePlan(value: unknown, platform: PlatformId): SessionImport
   if (value.forkSpec !== undefined && !isRecord(value.forkSpec)) {
     throw invalidInput('plan.forkSpec', 'not-an-object');
   }
+  if (value.sourceIdentity !== undefined) requireSourceIdentity(value.sourceIdentity);
   return value as unknown as SessionImportPlan;
+}
+
+function requireSourceIdentity(value: unknown): void {
+  if (!isRecord(value)) throw invalidInput('plan.sourceIdentity', 'not-an-object');
+  if (typeof value.sha256 !== 'string' || !SHA256_HEX.test(value.sha256)) {
+    throw invalidInput('plan.sourceIdentity.sha256', 'not-a-sha256');
+  }
+  for (const key of ['sizeBytes', 'mtimeMs'] as const) {
+    const field: unknown = value[key];
+    if (typeof field !== 'number' || !Number.isFinite(field) || field < 0) {
+      throw invalidInput(`plan.sourceIdentity.${key}`, 'not-a-number');
+    }
+  }
 }
 
 /**

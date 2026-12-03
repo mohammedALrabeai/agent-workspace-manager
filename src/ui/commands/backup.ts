@@ -307,12 +307,48 @@ function journalItem(ctx: CommandContext, journal: TransactionJournal): ValueIte
     ctx.services.clock.now(),
     ctx.services.environment.language,
   );
+  const facts = [
+    ...(journal.status === 'failed' ? [r.failedLabel()] : []),
+    ...(when === undefined ? [] : [when]),
+  ];
   return {
     label: journalName(journal),
-    ...(when === undefined ? {} : { description: when }),
+    ...(facts.length === 0 ? {} : { description: facts.join(' · ') }),
     detail: r.steps(stepsDone(journal), journal.steps.length),
     value: journal.id,
   };
+}
+
+async function markResolved(ctx: CommandContext, journalId: string): Promise<void> {
+  try {
+    await ctx.services.transactions.markResolved(journalId);
+  } finally {
+    ctx.views.refreshTools();
+  }
+  return notifyInfo(r.resolved());
+}
+
+/**
+ * A journal whose rollback failed: another automatic rollback cannot take away what the first one had to
+ * leave in place, so the user restores a backup or checks the folders, then marks it as resolved.
+ */
+async function recoverFailedOperation(
+  ctx: CommandContext,
+  journal: TransactionJournal,
+  started: string,
+): Promise<void> {
+  const choice = await askModal(
+    r.confirmFailed(journalName(journal)),
+    [
+      r.failedExplanation(),
+      r.resolveExplanation(),
+      r.started(started, stepsDone(journal), journal.steps.length),
+    ],
+    r.restoreBackup(),
+    r.markResolved(),
+  );
+  if (choice === r.restoreBackup()) return restoreBackup(ctx);
+  if (choice === r.markResolved()) return markResolved(ctx, journal.id);
 }
 
 async function recoverOperations(ctx: CommandContext): Promise<void> {
@@ -326,6 +362,7 @@ async function recoverOperations(ctx: CommandContext): Promise<void> {
   if (journal === undefined) return;
   const started =
     absoluteTime(journal.createdAt, ctx.services.environment.language) ?? journal.createdAt;
+  if (journal.status === 'failed') return recoverFailedOperation(ctx, journal, started);
   const choice = await askModal(
     r.confirm(journalName(journal)),
     [
@@ -337,14 +374,7 @@ async function recoverOperations(ctx: CommandContext): Promise<void> {
     r.markResolved(),
   );
   if (choice === r.rollBack()) return rollBack(ctx, journal.id);
-  if (choice === r.markResolved()) {
-    try {
-      await ctx.services.transactions.markResolved(journal.id);
-    } finally {
-      ctx.views.refreshTools();
-    }
-    return notifyInfo(r.resolved());
-  }
+  if (choice === r.markResolved()) return markResolved(ctx, journal.id);
 }
 
 async function rollBack(ctx: CommandContext, journalId: string): Promise<void> {

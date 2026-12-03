@@ -613,6 +613,10 @@ export function importBlockerText(blocker: ImportBlocker): string {
       );
     case 'untrusted-workspace':
       return vscode.l10n.t('The workspace is not trusted.');
+    case 'target-on-other-volume':
+      return vscode.l10n.t(
+        'The folder of the target account is on a different drive than the data folder of this extension, so a copy that fails could not be moved to the quarantine. Continue the conversation in the other account instead of copying it.',
+      );
   }
 }
 
@@ -816,6 +820,13 @@ export const recoveryMessages = {
     ),
   restoreBackup: () => vscode.l10n.t('Restore Backup…'),
   resolved: () => vscode.l10n.t('The interrupted operation was marked as resolved.'),
+  failedLabel: () => vscode.l10n.t('Rollback incomplete'),
+  confirmFailed: (operation: string) =>
+    vscode.l10n.t('The operation "{0}" could not be rolled back completely.', operation),
+  failedExplanation: () =>
+    vscode.l10n.t(
+      'Some of its changes could not be undone automatically, for example because a copied file was changed afterwards. Nothing was deleted. Restore a backup or check the affected folders yourself, then mark the operation as resolved.',
+    ),
 };
 
 /** Display name of a journaled operation id (unknown ids are shown as they are). */

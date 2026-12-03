@@ -223,6 +223,24 @@ describe('activate', () => {
     );
   });
 
+  it('offers no backup restore for a registry written by a newer version, and leaves the file alone', async () => {
+    await mkdir(dataRoot, { recursive: true });
+    const newer = JSON.stringify({ schemaVersion: 2, revision: 4, future: true });
+    await writeFile(join(dataRoot, 'registry.json'), newer);
+
+    await run(newContext());
+    expect(messages('warning')).toContainEqual(
+      expect.objectContaining({
+        message: expect.stringContaining('(AWM-CFG-004)') as unknown,
+        items: ['Show Logs'],
+      }),
+    );
+    expect(await readFile(join(dataRoot, 'registry.json'), 'utf8')).toBe(newer);
+    expect((await readdir(dataRoot)).some((name) => name.startsWith('registry.corrupt-'))).toBe(
+      false,
+    );
+  });
+
   it('only logs a failing backup retention', async () => {
     vi.spyOn(FileBackupService.prototype, 'applyRetention').mockRejectedValue(
       new AwmError('AWM-FS-002', { details: { reason: 'test-failure' } }),

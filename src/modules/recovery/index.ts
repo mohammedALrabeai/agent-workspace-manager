@@ -3,7 +3,14 @@
  * (ADR-0004). Undo never deletes user data; it moves things into <dataRoot>/quarantine.
  */
 export type * from './types';
-export { STEP_ACTIONS } from './types';
+export { STEP_ACTIONS, leftResidue, withResidue } from './types';
+export {
+  TEMP_NAME_SUFFIX,
+  isTemporarySiblingOf,
+  temporarySiblingOf,
+  treeDigest,
+  type TreeDigestOptions,
+} from './copy-identity';
 export {
   DEFAULT_JOURNAL_STALE_MS,
   JournalTransactionManager,
