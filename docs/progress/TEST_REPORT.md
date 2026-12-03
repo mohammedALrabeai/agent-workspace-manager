@@ -3,7 +3,51 @@
 All numbers below were observed in real runs (vitest 4.1.12, Node 24.11.1, macOS 26.5 arm64).
 Windows/Linux-only tests are written but skipped on this host; they run in the CI matrix.
 
-## Run 2026-12-03 10:22 (after Batches 1a, 2b and 3a; commit 06d6d84)
+## Run 2026-12-03 15:30 — release candidate 1.0.0-rc.1 (commit 0999e6a)
+
+Every command below was run on the development machine (macOS 26.5 arm64, Node 24.11.1) and its output
+was read; nothing here is carried over from agent reports.
+
+| Gate                                       | Command                                                                          | Result                                                                                                                           |
+| ------------------------------------------ | -------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| Type check                                 | `npm run typecheck`, `npm run typecheck:e2e`                                     | 0 errors                                                                                                                         |
+| Lint (incl. security rules)                | `npm run lint`                                                                   | 0 errors                                                                                                                         |
+| Formatting                                 | `npm run format:check`                                                           | clean                                                                                                                            |
+| Unit, integration, security, compatibility | `npx vitest run`                                                                 | **193 files, 4692 passed, 7 skipped, 0 failed** (the 7 are Windows- or Linux-only)                                               |
+| Coverage                                   | `npx vitest run --coverage`                                                      | statements 99.35 %, branches 98.11 %, functions 99.77 %, lines 99.55 %; all thresholds met (85 % overall, 90 % critical modules) |
+| Secret scan                                | `npm run secrets:scan`                                                           | OK (529 files)                                                                                                                   |
+| Dependency audit                           | `npm audit --audit-level=high`                                                   | 0 vulnerabilities                                                                                                                |
+| End-to-end, VS Code stable (1.149.0)       | `npm run test:e2e`                                                               | 22 passed, 0 failed                                                                                                              |
+| End-to-end, VS Code minimum (1.94.0)       | `npm run test:e2e`                                                               | 22 passed, 0 failed                                                                                                              |
+| Production build                           | `npm run build`                                                                  | 508.4 KiB (budget 600 KiB)                                                                                                       |
+| Package                                    | `npm run package`                                                                | `agent-workspace-manager-1.0.0-rc.1.vsix`, 227,688 bytes, 23 entries, no `vsce` warnings                                         |
+| Package verification                       | `node scripts/verify-vsix.mjs <file>`                                            | OK (allow-list, secret rules, entry names)                                                                                       |
+| End-to-end against the package content     | `npm run test:e2e:vsix -- <file>`                                                | 22 passed, 0 failed (extension loaded from the unpacked VSIX)                                                                    |
+| Install / list / uninstall                 | VS Code 1.149.0 CLI with isolated `--user-data-dir`, `--extensions-dir` and home | installed as `intshar.agent-workspace-manager@1.0.0-rc.1`, uninstalled cleanly                                                   |
+
+SHA-256 of the package: `b8681424f306b6533bf2963c71475d1f54dfd886a0dc9dca04596b5e88c281e5`
+
+End-to-end tests run in VS Code instances with an isolated home folder, user-data and extensions
+folders, a rebuilt `PATH`, no `CLAUDE*`/`ANTHROPIC*` variables, the fake Claude Code CLI and without the
+official Claude Code extension. They cover activation, the test API, all 55 commands registered, the
+views, importing the default account, adding an account, verification through the CLI (signed out, then
+signed in), assigning the workspace, switching the window account, the Claude Code terminal, diagnostics,
+and that confirmations are never answered automatically.
+
+**Not executed:** anything with real Claude Code accounts (manual validation MV-01…MV-12); Restricted
+Mode in a real extension host (the VS Code test runner always disables Workspace Trust).
+
+### First CI run on GitHub (run 47104859460, commit 0999e6a)
+
+The first run of the three-platform matrix, and the first time the code ran on Windows or Linux at all.
+
+| Platform         | Result                                                                                                                                                                                                                                        |
+| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ubuntu-latest`  | **Passed**: type check, lint, formatting, all tests with coverage, secret scan, audit, build, end-to-end tests under xvfb, packaging and package verification                                                                                 |
+| `macos-latest`   | **Passed**: type check, lint, all tests with coverage, secret scan, audit, build, end-to-end tests                                                                                                                                            |
+| `windows-latest` | **Failed** in the test step: about 60 failing tests in 16 files; the later steps (end-to-end tests among them) did not run. Analysis and fixes: see the next entry of this report once it exists, and `docs/releases/COMPATIBILITY_REPORT.md` |
+
+## Run 2026-12-03 10:22 (after Batches 1a, 2b and 3a; commit 2dd403d)
 
 Command: `npx vitest run` — **178 files, 4408 passed, 7 skipped (Windows/Linux-only), 0 failed**.
 `npx tsc --noEmit` 0 errors · `npx eslint .` 0 errors · `node scripts/secret-scan.mjs` OK (468 files).
@@ -25,7 +69,7 @@ Review findings fixed in Batch 1a: 2 high (phantom lock after concurrent stale t
 not reported), 9 medium/low. Integrator fixes: backup restore symlink escape (directories), retention
 protection for backups referenced by incomplete journals, resolvable failed journals.
 
-## Run 2026-12-02 23:22 (after Batch 2a; commit 7484603 + Batch 1a reviews in progress)
+## Run 2026-12-02 23:22 (after Batch 2a; commit bf6ff28 + Batch 1a reviews in progress)
 
 Command: `npx vitest run` (all projects) — **93 files, 2635 passed, 7 skipped, 0 failed**.
 `npx tsc -p tsconfig.json --noEmit` — 0 errors. `npx eslint .` — 0 errors. `node scripts/secret-scan.mjs` — OK.

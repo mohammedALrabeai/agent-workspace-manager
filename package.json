@@ -2,7 +2,7 @@
   "name": "agent-workspace-manager",
   "displayName": "%extension.displayName%",
   "description": "%extension.description%",
-  "version": "0.1.0",
+  "version": "1.0.0-rc.1",
   "publisher": "intshar",
   "license": "MIT",
   "author": {
