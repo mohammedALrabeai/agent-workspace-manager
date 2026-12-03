@@ -28,9 +28,9 @@ describe('general commands', () => {
     await h.run(COMMANDS.openSettings, { setting: 'claude.executablePath' });
     await h.run(COMMANDS.openSettings, { setting: 'terminal.integrated.shell.osx' });
     expect(h.executed('workbench.action.openSettings').map((entry) => entry.args)).toEqual([
-      ['@ext:intshar.agent-workspace-manager'],
+      ['@ext:Intshar.agent-workspace-manager'],
       ['agentWorkspaceManager.claude.executablePath'],
-      ['@ext:intshar.agent-workspace-manager'],
+      ['@ext:Intshar.agent-workspace-manager'],
     ]);
   });
 
@@ -38,7 +38,7 @@ describe('general commands', () => {
     const h = createHarness();
     await h.run(COMMANDS.getStarted);
     expect(h.executed('workbench.action.openWalkthrough')[0]?.args).toEqual([
-      'intshar.agent-workspace-manager#gettingStarted',
+      'Intshar.agent-workspace-manager#gettingStarted',
       false,
     ]);
   });

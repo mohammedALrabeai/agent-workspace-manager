@@ -1,6 +1,6 @@
 {
   "extension.displayName": "Agent Workspace Manager",
-  "extension.description": "أدر عدة حسابات برمجية، واربط كل حساب بمساحة العمل المناسبة، واحفظ سجل محادثاتك المحلي عبر عزل آمن للمصادقة وإدارة سهلة لمساحات العمل.",
+  "extension.description": "استخدم عدة حسابات Claude Code جنبًا إلى جنب: تسجيل دخول معزول لكل حساب، وحساب لكل مساحة عمل، وسجل محادثاتك المحلي. إضافة مستقلة غير تابعة لشركة Anthropic.",
   "category": "Agent Workspace",
   "capabilities.untrustedWorkspaces.description": "في الوضع المقيّد يمكنك استعراض الحسابات والجلسات فقط؛ أما تبديل الحسابات وتشغيل Claude Code واستيراد سجل المحادثات أو مشاركته وتغيير الإعدادات فتتطلب مساحة عمل موثوقة.",
   "viewContainer.title": "Agent Workspace",

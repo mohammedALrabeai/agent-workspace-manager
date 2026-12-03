@@ -1,6 +1,6 @@
 {
   "extension.displayName": "Agent Workspace Manager",
-  "extension.description": "Manage multiple coding accounts, assign accounts to workspaces, and preserve local conversation history through secure authentication isolation and intuitive workspace management.",
+  "extension.description": "Use several Claude Code accounts side by side: an isolated sign-in for each account, an account for each workspace, and your local conversation history. Independent extension; not affiliated with Anthropic.",
   "category": "Agent Workspace",
   "capabilities.untrustedWorkspaces.description": "In Restricted Mode you can browse accounts and sessions, but switching accounts, starting Claude Code, importing or sharing history and changing settings require a trusted workspace.",
   "viewContainer.title": "Agent Workspace",

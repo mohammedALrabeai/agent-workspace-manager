@@ -7,8 +7,8 @@ approval (see `PUBLISHING_CHECKLIST.md`).
 
 | Field                   | Value                                                                                                                              | Status                                                                                                                                                                                                              |
 | ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Extension ID            | `intshar.agent-workspace-manager`                                                                                                  | Fixed                                                                                                                                                                                                               |
-| Publisher               | `intshar` (Intshar Marketing Agency)                                                                                               | Publisher account must be created/verified by the owner                                                                                                                                                             |
+| Extension ID            | `Intshar.agent-workspace-manager`                                                                                                  | Fixed                                                                                                                                                                                                               |
+| Publisher               | `Intshar` (Intshar Marketing Agency), https://marketplace.visualstudio.com/publishers/Intshar                                      | Created by the owner on 2026-12-04; the id is written in the manifest exactly as in that address                                                                                                                    |
 | Display name            | Agent Workspace Manager                                                                                                            | Fixed                                                                                                                                                                                                               |
 | Tagline                 | Multiple accounts. Seamless workflows.                                                                                             | Fixed                                                                                                                                                                                                               |
 | Version                 | `1.0.0` for the first public release (development builds are `0.1.0`; release candidates are VSIX files named `…-1.0.0-rc.N.vsix`) | The Marketplace accepts only `major.minor.patch` versions, so a release candidate cannot be published under an `-rc` version                                                                                        |
@@ -19,21 +19,22 @@ approval (see `PUBLISHING_CHECKLIST.md`).
 | Repository / issues URL | `https://github.com/mohammedALrabeai/agent-workspace-manager`                                                                      | **Private** until the owner approves publishing; it must be public before the Marketplace release (the README links point into it). To be transferred to the Intshar organization later: update `package.json` then |
 | Home page               | `https://intshar.sa`                                                                                                               | Owner to confirm                                                                                                                                                                                                    |
 
-## Short description (manifest `description`, 200 characters max. recommended)
+## Short description (manifest `description`)
 
-> Manage multiple coding accounts, assign accounts to workspaces, and preserve local conversation history
-> through secure authentication isolation and intuitive workspace management.
+> Use several Claude Code accounts side by side: an isolated sign-in for each account, an account for each
+> workspace, and your local conversation history. Independent extension; not affiliated with Anthropic.
 
-Arabic (`package.nls.ar.json`) is shown to users whose VS Code display language is Arabic.
+"Claude Code" is named in plain text because it is the product the extension works with; the same
+sentence says that the extension is independent (`docs/research/LEGAL_COMPLIANCE.md` §5.2). Arabic
+(`package.nls.ar.json`) is shown to users whose VS Code display language is Arabic.
 
 ## Keywords (manifest `keywords`)
 
-`claude code`, `claude`, `multiple accounts`, `multi-account`, `account switcher`, `accounts`, `workspace`,
+`claude code`, `multiple accounts`, `multi-account`, `account switcher`, `accounts`, `workspace`,
 `profiles`, `terminal`, `sessions`, `conversation history`, `ai coding agent`, `arabic`
 
-The Marketplace allows at most 30 keywords; the project rule is 20 or fewer. "Claude" and "Claude Code"
-are used only descriptively (the product the extension works with), never in the extension's name, icon
-or labels (ADR-0014).
+"Claude Code" appears once, descriptively. The bare mark "claude", "anthropic", "official" and similar
+words are deliberately not used as keywords.
 
 ## Long description
 

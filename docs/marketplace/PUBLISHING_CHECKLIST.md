@@ -97,5 +97,5 @@ Also check by hand, once per release:
 
 ## Unpublishing
 
-`vsce unpublish intshar.agent-workspace-manager` removes the extension and its statistics permanently.
+`vsce unpublish Intshar.agent-workspace-manager` removes the extension and its statistics permanently.
 Prefer publishing a fixed version; unpublish only for a serious security or legal problem.

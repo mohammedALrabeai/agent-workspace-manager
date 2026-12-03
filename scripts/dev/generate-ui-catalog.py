@@ -284,14 +284,14 @@ pkg_path.write_text(json.dumps(pkg, indent=2, ensure_ascii=False) + '\n')
 def const_name(s): return re.sub(r'[^A-Za-z0-9]', '_', s).upper().replace('__', '_')
 lines = ['/**', ' * UI identifiers (contract). Generated once from scripts/dev/generate-ui-catalog.py; keep in sync with',
          ' * package.json `contributes`. Command handlers, views and when-clauses must use these constants.', ' */', '',
-         f"export const EXTENSION_ID = 'intshar.agent-workspace-manager';", f"export const PREFIX = '{P}';", '',
+         f"export const EXTENSION_ID = 'Intshar.agent-workspace-manager';", f"export const PREFIX = '{P}';", '',
          'export const COMMANDS = {']
 for s, *_ in COMMANDS:
   key = re.sub(r'\.(\w)', lambda m: m.group(1).upper(), s)
   lines.append(f"  {key}: '{cid(s)}',")
 lines += ['} as const;', '', 'export type CommandId = (typeof COMMANDS)[keyof typeof COMMANDS];', '', 'export const VIEWS = {']
 for vid, _ in VIEWS: lines.append(f"  {vid}: '{cid(vid)}',")
-lines += ['} as const;', '', f"export const VIEW_CONTAINER = '{P}';", f"export const WALKTHROUGH = 'intshar.agent-workspace-manager#gettingStarted';", '', 'export const CONTEXT_KEYS = {']
+lines += ['} as const;', '', f"export const VIEW_CONTAINER = '{P}';", f"export const WALKTHROUGH = 'Intshar.agent-workspace-manager#gettingStarted';", '', 'export const CONTEXT_KEYS = {']
 for k, v in CONTEXT_KEYS.items(): lines.append(f"  {k}: '{v}',")
 lines += ['} as const;', '', '/** Setting keys (relative to the `agentWorkspaceManager` section). */', 'export const SETTINGS = {']
 for key, *_ in SETTINGS:

@@ -67,7 +67,7 @@ describe('ToolsProvider', () => {
     for (const tool of ['account-preferences', 'platform-settings', 'advanced'] as const) {
       expect(TOOL_ACTIONS[tool].command).toBe(OPEN_SETTINGS_COMMAND);
       expect(String(TOOL_ACTIONS[tool].args?.[0])).toMatch(
-        /^@ext:intshar\.agent-workspace-manager @id:agentWorkspaceManager\./,
+        /^@ext:Intshar\.agent-workspace-manager @id:agentWorkspaceManager\./,
       );
     }
   });
@@ -82,7 +82,7 @@ describe('ToolsProvider', () => {
     );
     expect([...queried].sort()).toEqual(Object.values(SETTINGS).sort());
     expect(settingsQuery([SETTINGS.statusBarEnabled])).toBe(
-      '@ext:intshar.agent-workspace-manager @id:agentWorkspaceManager.statusBar.enabled',
+      '@ext:Intshar.agent-workspace-manager @id:agentWorkspaceManager.statusBar.enabled',
     );
   });
 

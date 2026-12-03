@@ -791,7 +791,7 @@ export function createFakeExtensionContext(
     extensionPath: storageDir,
     extensionMode,
     environmentVariableCollection: fake.state.envCollection,
-    extension: { id: 'intshar.agent-workspace-manager', packageJSON: { version: '0.1.0' } },
+    extension: { id: 'Intshar.agent-workspace-manager', packageJSON: { version: '0.1.0' } },
     asAbsolutePath: (rel: string) => `${storageDir}/${rel}`,
   };
 }

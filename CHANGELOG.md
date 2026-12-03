@@ -3,14 +3,25 @@
 All notable changes to this project are documented here. The format follows Keep a Changelog; versions
 follow Semantic Versioning.
 
-## [Unreleased]
+## [1.0.0] — 2026-12-04
 
-### Changed
+First public release. Same functionality as 1.0.0-rc.1 (see below for the feature list).
 
-- Marketplace metadata: more search keywords, Q&A linked to the issue tracker.
+### Changed since 1.0.0-rc.1
+
+- Publisher id `Intshar`, as registered on the Visual Studio Marketplace.
+- Short description names Claude Code and states that the extension is independent.
+- Marketplace metadata: icon, gallery banner, search keywords, Q&A linked to the issue tracker.
 - Publisher named consistently as "Intshar Marketing Agency" in English and Arabic notices.
-- Support and security contact channels documented (issue tracker, GitHub private vulnerability reporting,
-  publisher website) instead of "pending".
+- Support and security channels documented: issue tracker, GitHub private vulnerability reporting,
+  publisher website.
+
+### State of validation
+
+Automated tests, including end-to-end tests in a real VS Code, pass on macOS, Windows and Linux. With real
+Claude Code accounts the publisher has so far tried adding an account and starting the sign-in on macOS;
+the remaining manual checks are listed in `docs/marketplace/PUBLISHING_CHECKLIST.md`. Please report
+problems through the issue tracker.
 
 ## [1.0.0-rc.1] — 2026-12-03 (release candidate, not published)
 

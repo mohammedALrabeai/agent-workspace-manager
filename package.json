@@ -2,8 +2,8 @@
   "name": "agent-workspace-manager",
   "displayName": "%extension.displayName%",
   "description": "%extension.description%",
-  "version": "1.0.0-rc.1",
-  "publisher": "intshar",
+  "version": "1.0.0",
+  "publisher": "Intshar",
   "license": "MIT",
   "author": {
     "name": "Intshar Marketing Agency",
@@ -31,7 +31,6 @@
   ],
   "keywords": [
     "claude code",
-    "claude",
     "multiple accounts",
     "multi-account",
     "account switcher",

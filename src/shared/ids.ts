@@ -3,7 +3,7 @@
  * package.json `contributes`. Command handlers, views and when-clauses must use these constants.
  */
 
-export const EXTENSION_ID = 'intshar.agent-workspace-manager';
+export const EXTENSION_ID = 'Intshar.agent-workspace-manager';
 export const PREFIX = 'agentWorkspaceManager';
 
 export const COMMANDS = {
@@ -75,7 +75,7 @@ export const VIEWS = {
 } as const;
 
 export const VIEW_CONTAINER = 'agentWorkspaceManager';
-export const WALKTHROUGH = 'intshar.agent-workspace-manager#gettingStarted';
+export const WALKTHROUGH = 'Intshar.agent-workspace-manager#gettingStarted';
 
 export const CONTEXT_KEYS = {
   accountCount: 'agentWorkspaceManager.accountCount',
