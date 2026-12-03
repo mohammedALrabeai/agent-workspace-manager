@@ -3,10 +3,10 @@
  *
  * Lexical rules (separators, roots, case folding, "~") follow the platform the service is created for
  * (`path.win32` or `path.posix`), never the host, so Windows behaviour is testable on macOS and Linux.
- * File-system access is limited to `realpath` and `stat`, both injectable: the service never writes
+ * File-system access is limited to `realpath` and `lstat`, both injectable: the service never writes
  * and never lists a directory. Every path it returns is Unicode NFC.
  */
-import { realpath as nodeRealpath, stat as nodeStat } from 'node:fs/promises';
+import { lstat as nodeLstat, realpath as nodeRealpath } from 'node:fs/promises';
 import * as os from 'node:os';
 import * as nodePath from 'node:path';
 
@@ -14,7 +14,7 @@ import { AwmError, toAwmError } from '../../core/errors';
 import { NULL_LOGGER, type Logger } from '../../core/logger';
 import type { PathService, PlatformId, PlatformInfo } from './types';
 
-/** Device + inode (file index on Windows) identity reported by `stat`. */
+/** Device + inode (file index on Windows) identity of a directory entry, as reported by `lstat`. */
 export interface FileIdentity {
   readonly dev: number | bigint;
   readonly ino: number | bigint;
@@ -23,7 +23,11 @@ export interface FileIdentity {
 /** Resolves every link of an existing path (realpath.native semantics); rejects with a Node errno error. */
 export type RealpathFn = (path: string) => Promise<string>;
 
-/** `stat` that follows links; rejects with a Node errno error. */
+/**
+ * `lstat` semantics: identifies the entry at `path` itself and does NOT follow a final link (a link
+ * named like the case-toggled spelling must not pass for the entry it points to). Rejects with a Node
+ * errno error.
+ */
 export type StatFn = (path: string) => Promise<FileIdentity>;
 
 export interface PathServiceOptions {
@@ -32,7 +36,7 @@ export interface PathServiceOptions {
   readonly homeDir?: string;
   /** Defaults to fs.promises.realpath, which has realpath.native semantics. */
   readonly realpath?: RealpathFn;
-  /** Defaults to fs.promises.stat with bigint identities (NTFS file ids exceed 2^53). */
+  /** Defaults to fs.promises.lstat with bigint identities (NTFS file ids exceed 2^53). */
   readonly stat?: StatFn;
   readonly logger?: Logger;
 }
@@ -90,7 +94,7 @@ const ASCII_LETTER = /[A-Za-z]/;
 const ASCII_LETTERS = /[A-Za-z]/g;
 
 const defaultRealpath: RealpathFn = (path) => nodeRealpath(path);
-const defaultStat: StatFn = (path) => nodeStat(path, { bigint: true });
+const defaultStat: StatFn = (path) => nodeLstat(path, { bigint: true });
 
 /** Node errno code ("ENOENT", "EPERM", ...) carried by a thrown value, if any. */
 export function errnoOf(error: unknown): string | undefined {
@@ -343,28 +347,43 @@ function hasKnownInode(identity: FileIdentity): boolean {
   return String(identity.ino) !== '0';
 }
 
-/** True/false when the toggled spelling answers the question; undefined when it cannot. */
+function isSameEntry(a: FileIdentity, b: FileIdentity): boolean {
+  return String(a.dev) === String(b.dev) && String(a.ino) === String(b.ino);
+}
+
+/** True when `entry` still exists with the identity it had when it was first looked up. */
+async function isUnchanged(entry: ExistingPath, io: PathIo): Promise<boolean> {
+  const current = await tryStat(entry.path, io);
+  return current !== undefined && isSameEntry(current, entry.identity);
+}
+
+/**
+ * True/false when the toggled spelling answers the question; undefined when it cannot. Identities
+ * come from lstat, so a link named like the toggled spelling counts as another entry. "Case-sensitive"
+ * is only trusted when `original` is still there, unchanged, after the toggled lookup: deleting or
+ * replacing it in between would otherwise fake that answer, and verdicts are cached per volume.
+ */
 async function compareToggledCase(
   toggledPath: string,
-  original: FileIdentity,
+  original: ExistingPath,
   io: PathIo,
 ): Promise<boolean | undefined> {
   let toggled: FileIdentity;
   try {
     toggled = await io.stat(toggledPath);
   } catch (error) {
+    if (!isMissing(error)) return undefined;
     // The entry exists, yet its case-toggled spelling is not found: names are case-sensitive.
-    return isMissing(error) ? true : undefined;
+    return (await isUnchanged(original, io)) ? true : undefined;
   }
-  if (!hasKnownInode(original) || !hasKnownInode(toggled)) return undefined;
-  const sameEntry =
-    String(original.dev) === String(toggled.dev) && String(original.ino) === String(toggled.ino);
-  return !sameEntry;
+  if (!hasKnownInode(original.identity) || !hasKnownInode(toggled)) return undefined;
+  if (isSameEntry(original.identity, toggled)) return false;
+  return (await isUnchanged(original, io)) ? true : undefined;
 }
 
 /**
  * Looks up the nearest name that contains an ASCII letter again with those letters' case toggled,
- * in a parent directory on the same volume. Only `stat` is used: nothing is created or listed.
+ * in a parent directory on the same volume. Only `lstat` is used: nothing is created or listed.
  */
 async function probeVolume(
   candidate: ExistingPath,
@@ -381,7 +400,7 @@ async function probeVolume(
   if (!ASCII_LETTER.test(name)) {
     return probeVolume({ path: parent, identity: parentIdentity }, volume, ctx);
   }
-  return compareToggledCase(lib.join(parent, toggleAsciiCase(name)), candidate.identity, ctx.io);
+  return compareToggledCase(lib.join(parent, toggleAsciiCase(name)), candidate, ctx.io);
 }
 
 function fallbackVerdict(reason: string, ctx: ProbeContext): boolean {
@@ -420,7 +439,7 @@ async function probeCaseSensitivity(input: string, ctx: ProbeContext): Promise<b
  *
  * - canonicalize: fully qualified input only; native realpath of the deepest existing ancestor plus
  *   the missing tail; Windows drive letter upper-cased, "\\?\" removed; NFC.
- * - isCaseSensitive: stat-only probe, cached per volume (stat `dev`); platform default when
+ * - isCaseSensitive: lstat-only probe, cached per volume (`dev`); platform default when
  *   inconclusive (Windows and macOS: false, Linux: true).
  * - toKey / isInside / toDisplayPath: pure; isInside and toDisplayPath fold case on Windows and macOS.
  */

@@ -56,8 +56,25 @@ export interface LaunchedTerminal {
   dispose(): void;
 }
 
+/** A normal interactive shell (the user's default shell) bound to an account's environment. */
+export interface ShellLaunchSpec {
+  readonly name: string;
+  readonly cwd: string;
+  /** Variables to set (string) or remove (null) for this terminal process only. */
+  readonly env: Readonly<Record<string, string | null>>;
+  readonly iconId?: string;
+  readonly colorId?: string;
+}
+
 export interface TerminalPort {
+  /**
+   * Starts the given executable directly as the terminal process (no shell). When the spec's
+   * CLAUDE_CONFIG_DIR differs from this window's terminal environment, the implementation uses a strict
+   * environment so the window collection cannot override it (ADR-0006, ADR-0010).
+   */
   launch(spec: TerminalLaunchSpec, options?: { readonly reveal?: boolean }): LaunchedTerminal;
+  /** Starts the user's default shell with the account environment (same strict-environment rule). */
+  launchShell(spec: ShellLaunchSpec, options?: { readonly reveal?: boolean }): LaunchedTerminal;
   /**
    * Window-scoped environment for terminals the user opens manually (environmentVariableCollection).
    * Values are replacements; the collection cannot unset variables (see ADR-0006 limitations).

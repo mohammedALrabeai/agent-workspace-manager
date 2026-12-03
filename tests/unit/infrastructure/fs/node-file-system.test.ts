@@ -658,6 +658,18 @@ describe('rename', () => {
     expect(readFile(path.join(tmp(), 'b.txt'))).toBe('b');
   });
 
+  it('refuses a destination that is another hard link of the source instead of silently doing nothing', async () => {
+    // rename(2) between two names of the same file succeeds without changing anything.
+    writeFile(path.join(tmp(), 'a.txt'), 'a');
+    fs.linkSync(path.join(tmp(), 'a.txt'), path.join(tmp(), 'b.txt'));
+    const error = await expectAwmError(
+      nfs.rename(path.join(tmp(), 'a.txt'), path.join(tmp(), 'b.txt')),
+      'AWM-FS-010',
+    );
+    expect(error.details.reason).toBe('destination-exists');
+    expect(fs.readdirSync(tmp()).sort()).toEqual(['a.txt', 'b.txt']);
+  });
+
   it('allows a case-only rename of the same entry', async () => {
     writeFile(path.join(tmp(), 'notes.txt'), 'n');
     await nfs.rename(path.join(tmp(), 'notes.txt'), path.join(tmp(), 'Notes.txt'));

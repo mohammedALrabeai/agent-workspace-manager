@@ -169,11 +169,33 @@ describe('the Windows batch-file path (cmd.exe) rejects injection payloads', () 
     expect(spawn).not.toHaveBeenCalled();
   });
 
-  it.each(PAYLOADS)('rejects %j inside the batch file path', (payload) => {
-    expect(() => buildCmdCommandLine(`C:\\npm\\${payload}\\claude.cmd`, ['--version'])).toThrow(
-      AwmError,
-    );
-  });
+  it.each(PAYLOADS)(
+    'refuses %j inside the batch file path (AWM-CMP-007) before cmd.exe is started',
+    async (payload) => {
+      const direct = (() => {
+        try {
+          buildCmdCommandLine(`C:\\npm\\${payload}\\claude.cmd`, ['--version']);
+        } catch (error) {
+          return error;
+        }
+        return undefined;
+      })();
+      expect(direct).toBeInstanceOf(AwmError);
+      expect((direct as AwmError).code).toBe('AWM-CMP-007');
+
+      const spawn = vi.fn<SpawnFunction>(() => {
+        throw new Error('cmd.exe must not be started');
+      });
+      const runner = new NodeProcessRunner({ platform: 'win32', spawn, baseEnv: {} });
+      const executable = path.join(os.tmpdir(), payload, 'claude.cmd');
+      const error = await rejectionOf(
+        runner.run({ executable, args: ['--version'], cwd: workDir, timeoutMs: 5_000 }),
+      );
+      expect(error.code).toBe('AWM-CMP-007');
+      expect(error.details).toMatchObject({ field: 'executable', reason: 'cmd-metacharacter' });
+      expect(spawn).not.toHaveBeenCalled();
+    },
+  );
 
   it.each(['CLAUDE.CMD', 'claude.Bat', 'claude.cmd.', 'claude.cmd. .', 'claude.bat '])(
     'cannot be bypassed by spelling the extension as %j',

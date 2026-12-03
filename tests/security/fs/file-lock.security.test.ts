@@ -72,6 +72,44 @@ describe('stale locks', () => {
     expect(fs.readdirSync(tmp())).toEqual([]);
   });
 
+  it('lets many contenders take over the same dead lock without double holders or resurrected locks', async () => {
+    // Regression: racing takeovers used to move the winner's live lock aside and copy it back after the
+    // winner had released it, leaving a "phantom" lock that made every other caller time out (about a
+    // quarter of these rounds failed). A 1 ms retry delay keeps the contenders tightly interleaved.
+    const lockPath = path.join(tmp(), 'registry.lock');
+    const quickRetry = (): Promise<void> => pause(1);
+    for (let round = 0; round < 30; round += 1) {
+      const crashed: LockRecord = {
+        pid: IMPOSSIBLE_PID,
+        token: `crashed-${round}`,
+        createdAt: new Date().toISOString(),
+      };
+      writeFile(lockPath, JSON.stringify(crashed));
+      let active = 0;
+      let maxActive = 0;
+      let entered = 0;
+      const outcomes = await Promise.allSettled(
+        Array.from({ length: 10 }, () =>
+          new NodeFileLock({ sleep: quickRetry }).withLock(
+            lockPath,
+            async () => {
+              active += 1;
+              entered += 1;
+              maxActive = Math.max(maxActive, active);
+              await new Promise((resolve) => setImmediate(resolve));
+              active -= 1;
+            },
+            { timeoutMs: 3_000 },
+          ),
+        ),
+      );
+      expect(outcomes.filter((outcome) => outcome.status === 'rejected')).toEqual([]);
+      expect(entered).toBe(10);
+      expect(maxActive).toBe(1);
+      expect(fs.readdirSync(tmp())).toEqual([]);
+    }
+  });
+
   it('does not take over a fresh lock of a live process and times out with AWM-CONC-002', async () => {
     const lockPath = path.join(tmp(), 'registry.lock');
     const live: LockRecord = {

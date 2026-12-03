@@ -23,7 +23,7 @@ import * as fsp from 'node:fs/promises';
 import * as path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 
-import { AwmError, toAwmError } from '../../core/errors';
+import { AwmError, errnoOf, toAwmError } from '../../core/errors';
 import type {
   CopyDirOptions,
   CopyReport,
@@ -72,6 +72,8 @@ const HARD_LINKS_UNSUPPORTED: ErrnoSet = new Set([
 ]);
 /** Directory links cannot be created here (mapped to AWM-FS-007). */
 const DIRECTORY_LINKS_UNSUPPORTED: ErrnoSet = new Set(['EPERM', 'ENOTSUP', 'EOPNOTSUPP', 'ENOSYS']);
+/** rmdir refused an entry that is not a directory (libuv's Windows rmdir reports ENOENT for it). */
+const RMDIR_NOT_A_DIRECTORY: ErrnoSet = new Set(['ENOTDIR', 'ENOENT']);
 
 export interface NodeFileSystemOptions {
   /** Platform whose rules apply (default: the host). Injected so platform branches are testable anywhere. */
@@ -160,7 +162,10 @@ export class NodeFileSystem implements FileSystem {
         target,
         async (handle) => {
           const opened = await handle.stat();
-          if (noFollow && (!opened.isFile() || opened.ino !== before.ino || opened.dev !== before.dev)) {
+          if (
+            noFollow &&
+            (!opened.isFile() || opened.ino !== before.ino || opened.dev !== before.dev)
+          ) {
             throw linkRefused();
           }
           return readUpTo(handle, position, Math.min(length, Math.max(0, opened.size - position)));
@@ -409,10 +414,6 @@ export class NodeFileSystem implements FileSystem {
     }
   }
 
-  /**
-   * POSIX chmod. Documented no-op on Windows, which has no POSIX permission bits (fs.chmod would only
-   * toggle the read-only attribute); the path must still exist there so errors stay consistent.
-   */
   /** Sets access/modification times without following links (lutimes). */
   async setTimes(target: string, accessed: Date, modified: Date): Promise<void> {
     const resolved = requireAbsolutePath(target);
@@ -425,6 +426,10 @@ export class NodeFileSystem implements FileSystem {
     }
   }
 
+  /**
+   * POSIX chmod. Documented no-op on Windows, which has no POSIX permission bits (fs.chmod would only
+   * toggle the read-only attribute); the path must still exist there so errors stay consistent.
+   */
   async chmod(target: string, mode: number): Promise<void> {
     const resolved = requireAbsolutePath(target);
     requireMode(mode);
@@ -647,8 +652,9 @@ export class NodeFileSystem implements FileSystem {
    * Deletes a link entry. POSIX: unlink(2) never touches the target. Windows: a directory symlink or
    * junction is a directory entry carrying a reparse point; rmdir (RemoveDirectoryW) deletes that reparse
    * point only - documented to remove junctions "regardless of the contents of the target" and to remove
-   * the symbolic link, "not the target" - and it can never recurse. ENOTDIR means the entry is not a
-   * directory link after all, and file links are unlinked.
+   * the symbolic link, "not the target" - and it can never recurse. When the entry itself is not a
+   * directory (e.g. a file symlink whose target is a directory) rmdir refuses it - with ENOTDIR, or with
+   * ENOENT in libuv's Windows rmdir - and the link is unlinked instead.
    */
   private async removeLinkEntry(link: string): Promise<void> {
     if (this.isWindows && (await pointsToDirectory(link))) {
@@ -657,7 +663,7 @@ export class NodeFileSystem implements FileSystem {
         await fsp.rmdir(link);
         return;
       } catch (error) {
-        if (errnoOf(error) !== 'ENOTDIR') throw error;
+        if (!RMDIR_NOT_A_DIRECTORY.has(errnoOf(error))) throw error;
       }
     }
     await fsp.unlink(link);
@@ -718,15 +724,6 @@ function invalid(reason: string): AwmError {
 
 function fileTooLarge(sizeBytes: number, maxBytes: number): AwmError {
   return new AwmError('AWM-FS-008', { details: { sizeBytes, maxBytes } });
-}
-
-function errnoOf(error: unknown): string | undefined {
-  return typeof error === 'object' &&
-    error !== null &&
-    'code' in error &&
-    typeof error.code === 'string'
-    ? error.code
-    : undefined;
 }
 
 /** ENOTDIR: a parent segment is a file, so the path cannot exist either. */
@@ -913,13 +910,21 @@ async function prepareDestinationRoot(destination: string): Promise<void> {
   }
 }
 
+/**
+ * Refuses an occupied destination unless it is the source entry itself (a case-only rename on a
+ * case-insensitive volume). Another hard link of the same file is a different entry: rename(2) between
+ * two names of one file succeeds without doing anything, so it is refused too. Same identity counts as
+ * the same entry only for directories (never hard-linked) and files with a single link; a case-only
+ * rename of a file that has several hard links is therefore refused as well (the safe direction).
+ */
 async function refuseOccupiedDestination(from: string, to: string): Promise<void> {
   const existing = await lstatOrUndefined(to);
   if (existing === undefined) return;
   const source = await fsp.lstat(from);
-  if (!hasIdentity(existing, { dev: source.dev, ino: source.ino })) {
-    throw new AwmError('AWM-FS-010', { details: { reason: 'destination-exists' } });
-  }
+  const sameEntry =
+    hasIdentity(existing, { dev: source.dev, ino: source.ino }) &&
+    (existing.isDirectory() || existing.nlink === 1);
+  if (!sameEntry) throw new AwmError('AWM-FS-010', { details: { reason: 'destination-exists' } });
 }
 
 async function createLink(

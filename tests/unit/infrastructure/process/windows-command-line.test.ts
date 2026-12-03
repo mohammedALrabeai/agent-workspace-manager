@@ -103,14 +103,29 @@ describe('buildCmdCommandLine', () => {
     });
   });
 
-  it.each(REJECTED_CHARACTERS)('rejects %j inside the executable path', (char, codePoint) => {
-    const error = thrownBy(() => buildCmdCommandLine(`C:\\npm${char}x\\claude.cmd`, ['--version']));
-    expect(error.code).toBe('AWM-VAL-001');
-    expect(error.details).toMatchObject({
-      field: 'executable',
-      reason: 'cmd-metacharacter',
-      codePoint,
-    });
+  it.each(REJECTED_CHARACTERS)(
+    'reports %j inside the executable path as AWM-CMP-007 (launcher location, not user input)',
+    (char, codePoint) => {
+      const error = thrownBy(() =>
+        buildCmdCommandLine(`C:\\npm${char}x\\claude.cmd`, ['--version']),
+      );
+      expect(error.code).toBe('AWM-CMP-007');
+      expect(error.recovery).toBe('installClaude');
+      expect(error.details).toEqual({
+        field: 'executable',
+        reason: 'cmd-metacharacter',
+        codePoint,
+      });
+    },
+  );
+
+  it('checks the executable before the arguments', () => {
+    const error = thrownBy(() => buildCmdCommandLine('C:\\a&b\\claude.cmd', ['%PATH%']));
+    expect(error.code).toBe('AWM-CMP-007');
+  });
+
+  it('keeps argument rejections as AWM-VAL-001 even when the executable is safe', () => {
+    expect(thrownBy(() => buildCmdCommandLine(SHIM, ['a|b'])).code).toBe('AWM-VAL-001');
   });
 
   it('rejects an empty executable', () => {

@@ -500,7 +500,13 @@ describe('isCaseSensitive', () => {
   it('detects a case-sensitive volume (Linux) when the toggled spelling is missing', async () => {
     const stat = fakeStat(volume(7, false, ['/', '/home', '/home/tester', '/home/tester/Proj']));
     expect(await service('linux', { stat }).isCaseSensitive('/home/tester/Proj')).toBe(true);
-    expect(stat).toHaveBeenLastCalledWith('/home/tester/pROJ');
+    expect(stat.mock.calls.map(([path]) => path)).toEqual([
+      '/home/tester/Proj',
+      '/home/tester',
+      '/home/tester/pROJ',
+      // Looked up again: the answer only counts if the entry did not vanish in the meantime.
+      '/home/tester/Proj',
+    ]);
   });
 
   it('detects a case-sensitive volume when both spellings are different entries', async () => {
@@ -588,20 +594,33 @@ describe('isCaseSensitive', () => {
       volume(7, false, ['/', '/home', '/home/tester', project, `${project}/2024`]),
     );
     expect(await service('linux', { stat }).isCaseSensitive(`${project}/2024`)).toBe(true);
-    expect(stat).toHaveBeenLastCalledWith('/home/TESTER');
+    expect(stat.mock.calls.map(([path]) => path)).toEqual([
+      `${project}/2024`,
+      project,
+      '/home/tester',
+      '/home',
+      '/home/TESTER',
+      '/home/tester',
+    ]);
   });
 
   it('resolves links first so the target volume is probed', async () => {
     const realpath = fakeRealpath({ '/Users/Tester/Link': '/Volumes/Work/Real' });
     const stat = fakeStat([
       ...volume(1, true, ['/', '/Users', '/Users/Tester', '/Volumes']),
-      { path: '/Users/Tester/Link', dev: 2, ino: 60, folded: true },
+      // The link entry itself lives on volume 1 (lstat does not follow it).
+      { path: '/Users/Tester/Link', dev: 1, ino: 61, folded: true },
       { path: '/Volumes/Work', dev: 2, ino: 2, folded: true },
       { path: '/Volumes/Work/Real', dev: 2, ino: 60 },
     ]);
     const paths = service('darwin', { realpath, stat });
     expect(await paths.isCaseSensitive('/Users/Tester/Link')).toBe(true);
-    expect(stat).toHaveBeenLastCalledWith('/Volumes/Work/rEAL');
+    expect(stat.mock.calls.map(([path]) => path)).toEqual([
+      '/Volumes/Work/Real',
+      '/Volumes/Work',
+      '/Volumes/Work/rEAL',
+      '/Volumes/Work/Real',
+    ]);
   });
 
   it('probes the unresolved path when canonicalization fails', async () => {
@@ -662,6 +681,49 @@ describe('isCaseSensitive', () => {
       '/srv': errnoError('EACCES'),
     });
     expect(await service('linux', { stat }).isCaseSensitive('/srv/Proj')).toBe(true);
+  });
+
+  it('does not report case sensitivity when the entry is deleted during the probe', async () => {
+    // macOS default volume (case-insensitive). Another process removes "Tmp" right after the probe
+    // looked up its parent, so the toggled spelling is missing for an unrelated reason.
+    const lookup = fakeStat(volume(1, true, [...DARWIN_TREE, '/Users/Tester/Tmp']));
+    let removed = false;
+    const stat = vi.fn(async (path: string): Promise<FileIdentity> => {
+      if (removed && path.toLowerCase() === '/users/tester/tmp') throw errnoError('ENOENT');
+      const identity = await lookup(path);
+      if (path === '/Users/Tester') removed = true;
+      return identity;
+    });
+    const paths = service('darwin', { stat });
+    expect(await paths.isCaseSensitive('/Users/Tester/Tmp')).toBe(false);
+    expect(stat.mock.calls.map(([path]) => path)).toEqual([
+      '/Users/Tester/Tmp',
+      '/Users/Tester',
+      '/Users/Tester/tMP',
+      '/Users/Tester/Tmp',
+    ]);
+    // The inconclusive probe was not cached for the volume: the next call probes again.
+    stat.mockClear();
+    expect(await paths.isCaseSensitive('/Users/Tester/Proj')).toBe(false);
+    expect(stat).toHaveBeenCalledWith('/Users/Tester/pROJ');
+  });
+
+  it('does not report case sensitivity when the entry is replaced during the probe', async () => {
+    // Case-insensitive volume: "Tmp" is deleted and created again (new inode) between the lookups, so
+    // its toggled spelling finds an entry with another identity.
+    const lookup = fakeStat(volume(1, true, DARWIN_TREE));
+    let replaced = false;
+    const stat = vi.fn(async (path: string): Promise<FileIdentity> => {
+      if (path.toLowerCase() === '/users/tester/tmp') return { dev: 1, ino: replaced ? 501 : 500 };
+      const identity = await lookup(path);
+      if (path === '/Users/Tester') replaced = true;
+      return identity;
+    });
+    const paths = service('darwin', { stat });
+    expect(await paths.isCaseSensitive('/Users/Tester/Tmp')).toBe(false);
+    stat.mockClear();
+    expect(await paths.isCaseSensitive('/Users/Tester/Proj')).toBe(false);
+    expect(stat).toHaveBeenCalledWith('/Users/Tester/pROJ');
   });
 
   it.each([

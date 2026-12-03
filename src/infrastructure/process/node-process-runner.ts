@@ -2,7 +2,7 @@
  * ProcessRunner on top of `child_process.spawn`:
  *  - never through a shell (`shell: false`), always with an argument array and a hidden window;
  *  - Windows batch shims (.cmd/.bat) run through cmd.exe with a validated, fully quoted command line
- *    (see windows-command-line.ts for the BatBadBut background);
+ *    (see windows-command-line.ts for the BatBadBut background and AWM-CMP-007);
  *  - explicit environment: inherit + overlay, or a strict allow-list + overlay;
  *  - bounded in time (SIGTERM, then SIGKILL on POSIX) and in captured output (per stream).
  */
@@ -17,8 +17,8 @@ import path from 'node:path';
 import { performance } from 'node:perf_hooks';
 import type { Readable } from 'node:stream';
 import { TextDecoder } from 'node:util';
-import { AwmError } from '../../core/errors';
-import { errnoOf, getEnvVariable, hasAlternateDataStream, isBatchFile } from './executables';
+import { AwmError, errnoOf } from '../../core/errors';
+import { getEnvVariable, hasAlternateDataStream, isBatchFile } from './executables';
 import type { ProcessResult, ProcessRunner, ProcessSpec } from './types';
 import { buildCmdInvocation, isUsableComSpec, resolveComSpec } from './windows-command-line';
 
@@ -78,7 +78,9 @@ export interface NodeProcessRunnerOptions {
 const ANSI_ESCAPE_SEQUENCE = new RegExp(
   [
     // OSC, DCS, SOS, PM and APC strings (7-bit or 8-bit introducer) up to BEL or ST (ESC \ or 0x9C).
-    '(?:\\u001b[\\]PX^_]|[\\u0090\\u0098\\u009d-\\u009f])[^\\u0007\\u001b\\u009c]*(?:\\u0007|\\u001b\\\\|\\u009c)',
+    // The body stops at ESC and at every 8-bit string introducer: otherwise each unterminated introducer
+    // would rescan the rest of the text, which is quadratic (minutes for 1 MiB of such characters).
+    '(?:\\u001b[\\]PX^_]|[\\u0090\\u0098\\u009d-\\u009f])[^\\u0007\\u001b\\u0090\\u0098\\u009c-\\u009f]*(?:\\u0007|\\u001b\\\\|\\u009c)',
     // CSI sequences: parameter bytes, intermediate bytes, final byte.
     '(?:\\u001b\\[|\\u009b)[\\u0030-\\u003f]*[\\u0020-\\u002f]*[\\u0040-\\u007e]',
     // nF escape sequences, e.g. character-set designation ESC ( B.
@@ -186,6 +188,13 @@ function validTimeoutPolicy(policy: ProcessSpec['onTimeout']): 'kill' | 'abandon
   throw invalidSpec('onTimeout', 'unknown-policy');
 }
 
+/** An unknown mode is refused instead of falling back to inheriting the whole environment. */
+function validEnvMode(mode: ProcessSpec['envMode']): EnvMode {
+  if (mode === undefined || mode === 'inherit') return 'inherit';
+  if (mode === 'strict') return 'strict';
+  throw invalidSpec('envMode', 'unknown-mode');
+}
+
 function validOutputCap(maxOutputBytes: number | undefined): number {
   const value = maxOutputBytes ?? DEFAULT_MAX_OUTPUT_BYTES;
   if (!Number.isSafeInteger(value) || value <= 0) {
@@ -194,8 +203,13 @@ function validOutputCap(maxOutputBytes: number | undefined): number {
   return value;
 }
 
+interface ValidatedSpec {
+  readonly envMode: EnvMode;
+  readonly limits: Limits;
+}
+
 /** Rejects specs that could not be run safely or deterministically (AWM-VAL-001). */
-function validateSpec(spec: ProcessSpec, platform: NodeJS.Platform): Limits {
+function validateSpec(spec: ProcessSpec, platform: NodeJS.Platform): ValidatedSpec {
   assertAbsolutePath(spec.executable, 'executable');
   if (platform === 'win32' && hasAlternateDataStream(spec.executable)) {
     throw invalidSpec('executable', 'alternate-data-stream');
@@ -206,9 +220,12 @@ function validateSpec(spec: ProcessSpec, platform: NodeJS.Platform): Limits {
   });
   assertValidOverlay(spec.env);
   return {
-    timeoutMs: validTimeout(spec.timeoutMs),
-    maxOutputBytes: validOutputCap(spec.maxOutputBytes),
-    onTimeout: validTimeoutPolicy(spec.onTimeout),
+    envMode: validEnvMode(spec.envMode),
+    limits: {
+      timeoutMs: validTimeout(spec.timeoutMs),
+      maxOutputBytes: validOutputCap(spec.maxOutputBytes),
+      onTimeout: validTimeoutPolicy(spec.onTimeout),
+    },
   };
 }
 
@@ -264,7 +281,17 @@ interface Settlement {
   reject(error: AwmError): void;
 }
 
-function capture(stream: Readable, buffer: OutputBuffer): void {
+/**
+ * The child's stdout/stderr. Node returns a child WITHOUT them (undefined) when the pipes could not be
+ * created (EMFILE / ENFILE) and reports that start failure through 'error' on the next tick.
+ */
+function pipesOf(child: PipedChildProcess): readonly (Readable | undefined)[] {
+  const { stdout, stderr }: { stdout?: Readable | null; stderr?: Readable | null } = child;
+  return [stdout ?? undefined, stderr ?? undefined];
+}
+
+function capture(stream: Readable | undefined, buffer: OutputBuffer): void {
+  if (stream === undefined) return;
   stream.on('data', (chunk: Buffer) => buffer.append(chunk));
   // A read error must never crash the extension host; the stream still closes afterwards.
   stream.on('error', () => undefined);
@@ -299,11 +326,14 @@ class ChildSupervisor {
   }
 
   start(): void {
-    capture(this.child.stdout, this.stdout);
-    capture(this.child.stderr, this.stderr);
+    // Listen for 'error' before touching anything else: a start failure must become a rejection, never
+    // an unhandled 'error' event (which would be thrown as an uncaught exception in the extension host).
     this.child.on('error', (error) => this.onError(error));
     this.child.once('exit', () => this.onExit());
     this.child.once('close', (code, signal) => this.onClose(code, signal));
+    const [stdout, stderr] = pipesOf(this.child);
+    capture(stdout, this.stdout);
+    capture(stderr, this.stderr);
     this.timeoutTimer = setTimeout(() => this.onTimeout(), this.supervision.timeoutMs);
   }
 
@@ -375,16 +405,16 @@ class ChildSupervisor {
     // still buffered in the pipes first.
     this.drainTimer = setTimeout(() => {
       this.drainImmediate = setImmediate(() => {
-        this.child.stdout.destroy();
-        this.child.stderr.destroy();
+        for (const pipe of pipesOf(this.child)) pipe?.destroy();
       });
     }, STDIO_DRAIN_MS);
   }
 
   private onClose(code: number | null, signal: NodeJS.Signals | null): void {
+    // Also when already settled (abandoned): the drain timer armed on 'exit' must not outlive the child.
+    this.clearTimers();
     if (this.settled) return;
     this.settled = true;
-    this.clearTimers();
     this.settlement.resolve({
       exitCode: code,
       signal,
@@ -431,13 +461,15 @@ export class NodeProcessRunner implements ProcessRunner {
 
   /**
    * Resolves with the result for any exit code, timeout or output cap. Rejects with AWM-VAL-001 for an
-   * invalid spec (including cmd.exe metacharacters on the batch-file path) and with AWM-PROC-001
-   * (`details.errno`, e.g. ENOENT / EACCES / EINVAL) when the process cannot be started.
+   * invalid spec (including an unknown envMode/onTimeout and cmd.exe metacharacters in an argument on
+   * the batch-file path), with AWM-CMP-007 when a batch file's own path cannot be passed safely through
+   * cmd.exe, and with AWM-PROC-001 (`details.errno`, e.g. ENOENT / EACCES / EINVAL / EMFILE) when the
+   * process cannot be started.
    */
   async run(spec: ProcessSpec): Promise<ProcessResult> {
-    const limits = validateSpec(spec, this.platform);
+    const { envMode, limits } = validateSpec(spec, this.platform);
     const invocation = this.planInvocation(spec);
-    const env = buildChildEnv(this.baseEnv(), spec.env, spec.envMode ?? 'inherit', this.platform);
+    const env = buildChildEnv(this.baseEnv(), spec.env, envMode, this.platform);
     return await this.execute(invocation, spec.cwd, env, limits);
   }
 
@@ -473,7 +505,8 @@ export class NodeProcessRunner implements ProcessRunner {
           stdio: ['ignore', 'pipe', 'pipe'],
         });
       } catch (error) {
-        // Some start failures (ENOEXEC, ENOTDIR, EINVAL for batch files...) are thrown synchronously.
+        // Some start failures (ENOEXEC, ENOTDIR, EINVAL for batch files...) are thrown synchronously;
+        // others (ENOENT, EACCES, EAGAIN, EMFILE, ENFILE) arrive through the child's 'error' event.
         reject(startFailure(error));
         return;
       }

@@ -5,7 +5,7 @@
  */
 import { constants as fsConstants, promises as fsp } from 'node:fs';
 import path from 'node:path';
-import { AwmError, isAwmError, toAwmError } from '../../core/errors';
+import { AwmError, errnoOf, isAwmError, toAwmError } from '../../core/errors';
 
 /** File-system operations needed to validate executables (injectable for tests). */
 export interface ExecutableFileSystem {
@@ -31,16 +31,6 @@ const DEFAULT_PATHEXT: readonly string[] = ['.COM', '.EXE', '.BAT', '.CMD'];
 const BATCH_FILE = /\.(?:bat|cmd)[. ]*$/i;
 const WINDOWS_DRIVE_ROOTED = /^[A-Za-z]:[\\/]/;
 const WINDOWS_UNC_OR_DEVICE = /^[\\/]{2}[^\\/]/;
-
-/** Node errno code (e.g. "ENOENT") of a thrown value, when it has one. */
-export function errnoOf(error: unknown): string | undefined {
-  return typeof error === 'object' &&
-    error !== null &&
-    'code' in error &&
-    typeof error.code === 'string'
-    ? error.code
-    : undefined;
-}
 
 /** True for `.bat` / `.cmd` files, which Windows can only run through cmd.exe. */
 export function isBatchFile(filePath: string): boolean {
@@ -103,13 +93,20 @@ function splitWindowsPathList(value: string): string[] {
 
 /**
  * Directories of a PATH value, in order. Empty and relative entries are dropped on purpose: they mean
- * "relative to the current directory", which may be an untrusted workspace.
+ * "relative to the current directory", which may be an untrusted workspace. On Windows, malformed entries
+ * naming an alternate data stream (a colon after the drive) are dropped too: every candidate built from
+ * them would be refused, and that refusal must not abort the search of the remaining directories.
  */
 export function splitSearchPath(value: string | undefined, platform: NodeJS.Platform): string[] {
   if (value === undefined) return [];
-  const entries =
-    platform === 'win32' ? splitWindowsPathList(value) : value.split(path.posix.delimiter);
-  return entries.filter((entry) => isFullyQualifiedPath(entry, platform));
+  if (platform !== 'win32') {
+    return value
+      .split(path.posix.delimiter)
+      .filter((entry) => isFullyQualifiedPath(entry, platform));
+  }
+  return splitWindowsPathList(value).filter(
+    (entry) => isFullyQualifiedPath(entry, platform) && !hasAlternateDataStream(entry),
+  );
 }
 
 /**
@@ -170,7 +167,10 @@ async function assertLaunchable(
     // X_OK checks the execute bit that applies to this process (for root: any execute bit).
     await fileSystem.access(canonical, fsConstants.X_OK);
   } catch (error) {
-    throw unusableExecutable('not-executable', errnoOf(error), error);
+    const errno = errnoOf(error);
+    // Like probe(): only an errno answer means "not executable"; anything else is unexpected.
+    if (errno === undefined) throw toAwmError(error);
+    throw unusableExecutable('not-executable', errno, error);
   }
 }
 

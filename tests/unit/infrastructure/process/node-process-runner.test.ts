@@ -13,7 +13,13 @@ import {
 } from '../../../../src/infrastructure/process/node-process-runner';
 import type { ProcessResult, ProcessSpec } from '../../../../src/infrastructure/process/types';
 import { DEFAULT_COMSPEC } from '../../../../src/infrastructure/process/windows-command-line';
-import { FakeChildProcess, fakeSpawn, flushStreams } from './fake-child-process';
+import {
+  childWithoutPipes,
+  FakeChildProcess,
+  fakeSpawn,
+  flushStreams,
+  type SpawnCall,
+} from './fake-child-process';
 
 const CWD = os.tmpdir();
 const EXECUTABLE = process.execPath;
@@ -78,6 +84,26 @@ describe('stripAnsi', () => {
 
   it('handles many unterminated introducers in linear time', () => {
     expect(stripAnsi(`${'\u001b]'.repeat(50_000)}x`)).toBe('x');
+  });
+
+  it('stays linear when many 8-bit string introducers are never terminated (no ReDoS)', () => {
+    // Regression: the string body used to accept 8-bit introducers, so every one of them re-scanned the
+    // rest of the text (quadratic: ~1.5 s for these 150 000 characters, minutes at the 1 MiB output cap).
+    const inputs = [
+      '\u009d'.repeat(50_000),
+      '\u0090'.repeat(50_000),
+      `\u001b]${'\u009f'.repeat(50_000)}`,
+    ];
+    const started = performance.now();
+    const stripped = inputs.map((input) => stripAnsi(input));
+    expect(performance.now() - started).toBeLessThan(500);
+    expect(stripped).toEqual([inputs[0], inputs[1], '\u009f'.repeat(50_000)]);
+  });
+
+  it('still removes terminated 8-bit strings next to unterminated ones', () => {
+    expect(stripAnsi('\u009dopen\u009d0;title\u0007text\u0090q\u009cend')).toBe(
+      '\u009dopentextend',
+    );
   });
 });
 
@@ -282,6 +308,17 @@ describe('NodeProcessRunner input validation', () => {
       { maxOutputBytes: 1.5 },
       { field: 'maxOutputBytes', reason: 'out-of-range' },
     ],
+    [
+      // Regression: any value other than 'strict' used to fall back to inheriting the FULL environment.
+      'an unknown envMode (instead of silently inheriting everything)',
+      { envMode: 'isolated' as unknown as 'strict' },
+      { field: 'envMode', reason: 'unknown-mode' },
+    ],
+    [
+      'an unknown timeout policy',
+      { onTimeout: 'detach' as unknown as 'kill' },
+      { field: 'onTimeout', reason: 'unknown-policy' },
+    ],
   ];
 
   it.each(invalid)(
@@ -427,6 +464,20 @@ describe('NodeProcessRunner spawn invocation', () => {
     expect(calls).toHaveLength(0);
   });
 
+  it('reports a batch file whose location cmd.exe cannot run safely as AWM-CMP-007, before spawning', async () => {
+    const { spawn, calls } = fakeSpawn();
+    const runner = new NodeProcessRunner({ platform: 'win32', spawn, baseEnv: {} });
+    const executable = path.join(os.tmpdir(), 'Tom & Jerry', 'npm', 'claude.cmd');
+    const error = await rejectionOf(runner.run(spec({ executable, args: ['--version'] })));
+    expect(error.code).toBe('AWM-CMP-007');
+    expect(error.details).toEqual({
+      field: 'executable',
+      reason: 'cmd-metacharacter',
+      codePoint: 'U+0026',
+    });
+    expect(calls).toHaveLength(0);
+  });
+
   it('spawns non-batch executables directly on Windows and lets Node quote the arguments', async () => {
     const child = new FakeChildProcess();
     const { spawn, calls } = fakeSpawn(child);
@@ -515,6 +566,30 @@ describe('NodeProcessRunner start failures', () => {
       expect(error.code).toBe('AWM-PROC-001');
       expect(error.details).toEqual({ errno: code });
       expect(error.cause).toBe(failure);
+    },
+  );
+
+  it.each([
+    ['EMFILE', -24],
+    ['ENFILE', -23],
+  ])(
+    'rejects with AWM-PROC-001 %s when Node cannot create the stdio pipes (no crash, no TypeError)',
+    async (code, exitCode) => {
+      // Regression: Node returns such a child without stdout/stderr; the runner used to dereference them
+      // (rejecting with a TypeError) before listening for 'error', which then escaped as an uncaught
+      // exception in the extension host.
+      const calls: SpawnCall[] = [];
+      const spawn = (file: string, args: readonly string[], options: SpawnCall['options']) => {
+        calls.push({ file, args, options });
+        return childWithoutPipes(code, exitCode);
+      };
+      const error = await rejectionOf(
+        new NodeProcessRunner({ platform: 'linux', spawn, baseEnv: {} }).run(spec()),
+      );
+      expect(error.code).toBe('AWM-PROC-001');
+      expect(error.details).toEqual({ errno: code });
+      expect(calls).toHaveLength(1);
+      await flushStreams();
     },
   );
 
@@ -757,5 +832,103 @@ describe('NodeProcessRunner supervision', () => {
     child.finish(null, 'SIGTERM');
     await pending;
     expect(vi.getTimerCount()).toBe(0);
+  });
+});
+
+describe('NodeProcessRunner supervision with onTimeout: abandon (ADR-0012)', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setImmediate', 'clearImmediate'] });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it.each(['linux', 'win32'] as const)(
+    '%s: resolves at the timeout with timedOut + abandoned, unrefs the child and never signals it',
+    async (platform) => {
+      const child = new FakeChildProcess();
+      const { spawn } = fakeSpawn(child);
+      const pending = new NodeProcessRunner({ platform, spawn, baseEnv: {} }).run(
+        spec({ timeoutMs: 1_000, onTimeout: 'abandon' }),
+      );
+      const state = track(pending);
+      child.stdout.write('{"loggedIn":');
+      await flushStreams();
+      await vi.advanceTimersByTimeAsync(999);
+      expect(state.settled()).toBe(false);
+      await vi.advanceTimersByTimeAsync(1);
+      await expect(pending).resolves.toEqual({
+        exitCode: null,
+        signal: null,
+        stdout: '{"loggedIn":',
+        stderr: '',
+        timedOut: true,
+        abandoned: true,
+        outputTruncated: false,
+        durationMs: expect.any(Number) as number,
+      });
+      expect(child.unref).toHaveBeenCalledTimes(1);
+      // The process keeps running: no SIGTERM, no SIGKILL escalation, ever.
+      await vi.advanceTimersByTimeAsync(KILL_GRACE_MS * 10);
+      expect(child.kill).not.toHaveBeenCalled();
+    },
+  );
+
+  it('never kills when the output cap overflows before the timeout, and reports the real exit', async () => {
+    const child = new FakeChildProcess();
+    const { spawn } = fakeSpawn(child);
+    const pending = new NodeProcessRunner({ platform: 'linux', spawn, baseEnv: {} }).run(
+      spec({ timeoutMs: 60_000, onTimeout: 'abandon', maxOutputBytes: 4 }),
+    );
+    child.stdout.write('abcdef');
+    child.stderr.write('123456');
+    await flushStreams();
+    await vi.advanceTimersByTimeAsync(KILL_GRACE_MS * 2);
+    expect(child.kill).not.toHaveBeenCalled();
+    child.finish(0);
+    const result = await pending;
+    expect(result).toMatchObject({
+      exitCode: 0,
+      signal: null,
+      stdout: 'abcd',
+      stderr: '1234',
+      outputTruncated: true,
+      timedOut: false,
+    });
+    expect(result.abandoned).toBeUndefined();
+    expect(child.kill).not.toHaveBeenCalled();
+  });
+
+  it('keeps reading and discarding output after resolving, without ever killing', async () => {
+    const child = new FakeChildProcess();
+    const { spawn } = fakeSpawn(child);
+    const pending = new NodeProcessRunner({ platform: 'linux', spawn, baseEnv: {} }).run(
+      spec({ timeoutMs: 100, onTimeout: 'abandon', maxOutputBytes: 8 }),
+    );
+    await vi.advanceTimersByTimeAsync(100);
+    const result = await pending;
+    for (let i = 0; i < 64; i += 1) child.stdout.write(Buffer.alloc(1024, 0x78));
+    await flushStreams();
+    expect(child.stdout.readableLength).toBe(0);
+    expect(child.stdout.writableLength).toBe(0);
+    expect(child.kill).not.toHaveBeenCalled();
+    expect(result.stdout).toBe('');
+  });
+
+  it('leaves no timers behind once the abandoned process has exited', async () => {
+    // Regression: the stdio drain timer armed on 'exit' was not cleared because 'close' returned early for
+    // an already settled (abandoned) run.
+    const child = new FakeChildProcess();
+    const { spawn } = fakeSpawn(child);
+    const pending = new NodeProcessRunner({ platform: 'linux', spawn, baseEnv: {} }).run(
+      spec({ timeoutMs: 100, onTimeout: 'abandon' }),
+    );
+    await vi.advanceTimersByTimeAsync(100);
+    await expect(pending).resolves.toMatchObject({ abandoned: true });
+    child.finish(0);
+    await flushStreams();
+    expect(vi.getTimerCount()).toBe(0);
+    expect(child.kill).not.toHaveBeenCalled();
   });
 });

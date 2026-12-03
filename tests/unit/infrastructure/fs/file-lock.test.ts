@@ -252,7 +252,7 @@ describe('NodeFileLock', () => {
     expect(removed).toBe('gone');
   });
 
-  it('puts back a live lock that replaced the stale one during the takeover', async () => {
+  it('never moves a live lock that replaced the stale one during the takeover', async () => {
     const time = new FakeTime();
     const lockPath = path.join(tmp(), 'a.lock');
     const deadPid = 999_999;
@@ -267,14 +267,17 @@ describe('NodeFileLock', () => {
       createdAt: new Date(time.nowMs).toISOString(),
     });
     let swapped = false;
+    let freshIdentity: number | undefined;
     const lock = new NodeFileLock({
       clock: time.clock,
       sleep: time.sleep,
       isProcessAlive: (pid) => {
         if (pid === deadPid && !swapped) {
-          // Another contender replaced the stale lock between our inspection and our rename.
+          // Another contender replaced the stale lock between our inspection and our takeover.
           swapped = true;
+          fs.unlinkSync(lockPath);
           writeLock(lockPath, fresh);
+          freshIdentity = fs.statSync(lockPath).ino;
         }
         return pid !== deadPid;
       },
@@ -285,7 +288,9 @@ describe('NodeFileLock', () => {
     );
     expect(swapped).toBe(true);
     expect(readLock(lockPath)).toEqual(fresh);
-    expect(leftovers(tmp())).toEqual([]);
+    // The very same file: it was never moved aside (and copied back), not even for a moment.
+    expect(fs.statSync(lockPath).ino).toBe(freshIdentity);
+    expect(fs.readdirSync(tmp())).toEqual(['a.lock']);
   });
 
   it('validates its arguments with AWM-VAL-001', async () => {

@@ -268,6 +268,58 @@ describe('readText growth guard', () => {
   });
 });
 
+describe('readRange noFollow races', () => {
+  /** Runs `swap` right after the link check (lstat) of `file`, i.e. before the file is opened. */
+  function swapAfterLinkCheck(file: string, swap: () => void): void {
+    vi.mocked(fsp.lstat).mockImplementationOnce(async (target, options) => {
+      const before = await actualFs.lstat(target, options);
+      if (String(target) === file) swap();
+      return before;
+    });
+  }
+
+  it('refuses a file that was replaced by another file between the check and the open', async () => {
+    const file = path.join(tmp(), 'session.jsonl');
+    writeFile(file, 'original');
+    swapAfterLinkCheck(file, () => {
+      // A new inode is created before the old one is released, so the numbers cannot be reused.
+      writeFile(path.join(tmp(), 'other.jsonl'), 'replacement');
+      fs.renameSync(path.join(tmp(), 'other.jsonl'), file);
+    });
+    const error = await expectAwmError(
+      nfs.readRange(file, 0, 64, { noFollow: true }),
+      'AWM-FS-005',
+    );
+    expect(error.details.reason).toBe('link-refused');
+  });
+
+  posixIt('refuses a link swapped in between the check and the open (O_NOFOLLOW)', async () => {
+    const file = path.join(tmp(), 'session.jsonl');
+    writeFile(file, 'original');
+    writeFile(path.join(tmp(), 'secret.txt'), 'secret');
+    swapAfterLinkCheck(file, () => {
+      fs.unlinkSync(file);
+      fs.symlinkSync(path.join(tmp(), 'secret.txt'), file);
+    });
+    const error = await expectAwmError(
+      nfs.readRange(file, 0, 64, { noFollow: true }),
+      'AWM-FS-005',
+    );
+    expect(error.details.reason).toBe('link-refused');
+  });
+
+  it('checks the opened handle under Windows rules too (no O_NOFOLLOW there)', async () => {
+    const file = path.join(tmp(), 'session.jsonl');
+    writeFile(file, 'original');
+    swapAfterLinkCheck(file, () => {
+      writeFile(path.join(tmp(), 'other.jsonl'), 'replacement');
+      fs.renameSync(path.join(tmp(), 'other.jsonl'), file);
+    });
+    await expectAwmError(winFs.readRange(file, 0, 64, { noFollow: true }), 'AWM-FS-005');
+    expect(vi.mocked(fsp.open).mock.calls.map((call) => call[1])).toEqual(['r']);
+  });
+});
+
 describe('createDirectoryLink fault mapping', () => {
   it.each(['EPERM', 'ENOTSUP', 'EOPNOTSUPP', 'ENOSYS'])('maps %s to AWM-FS-007', async (code) => {
     fs.mkdirSync(path.join(tmp(), 'store'));
@@ -403,6 +455,18 @@ describe('deletion fault handling', () => {
     expect(vi.mocked(fsp.rmdir)).toHaveBeenCalledWith(path.join(tmp(), 'link'));
     expect(vi.mocked(fsp.unlink)).not.toHaveBeenCalled();
     expect(fs.existsSync(path.join(tmp(), 'link'))).toBe(false);
+    expect(readFile(path.join(tmp(), 'store', 'keep.txt'))).toBe('keep');
+  });
+
+  it('unlinks a Windows link when rmdir reports its entry as ENOENT (no directory attribute)', async () => {
+    // libuv's Windows rmdir answers ENOENT - not ENOTDIR - for an entry without the directory
+    // attribute, e.g. a file symlink whose target is a directory.
+    writeFile(path.join(tmp(), 'store', 'keep.txt'), 'keep');
+    linkDirectory(path.join(tmp(), 'store'), path.join(tmp(), 'link'));
+    vi.mocked(fsp.rmdir).mockRejectedValueOnce(errnoError('ENOENT'));
+    await winFs.removeLink(path.join(tmp(), 'link'));
+    expect(vi.mocked(fsp.unlink)).toHaveBeenCalledWith(path.join(tmp(), 'link'));
+    expect(fs.readdirSync(tmp())).toEqual(['store']);
     expect(readFile(path.join(tmp(), 'store', 'keep.txt'))).toBe('keep');
   });
 

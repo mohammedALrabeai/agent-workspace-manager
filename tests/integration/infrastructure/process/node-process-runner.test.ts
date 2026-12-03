@@ -5,6 +5,8 @@
 import { chmod, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { build } from 'esbuild';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AwmError } from '../../../../src/core/errors';
 import {
@@ -20,6 +22,33 @@ const NODE = process.execPath;
 const IS_WINDOWS = process.platform === 'win32';
 /** Variables the OS or Node.js add to every child on their own (not inherited through the runner). */
 const RUNTIME_INJECTED = new Set(['__CF_USER_TEXT_ENCODING', 'NODE_V8_COVERAGE']);
+
+const RUNNER_SOURCE = fileURLToPath(
+  new URL('../../../../src/infrastructure/process/node-process-runner.ts', import.meta.url),
+);
+
+/** Runs inside the descriptor-starved child; prints the outcome of one run() as JSON on stdout. */
+const EMFILE_HARNESS = `
+const fs = require('node:fs');
+const { NodeProcessRunner } = require('./node-process-runner.cjs');
+const uncaught = [];
+process.on('uncaughtException', (error) => uncaught.push(String((error && error.code) || error)));
+const held = [];
+try {
+  for (;;) held.push(fs.openSync('/dev/null', 'r'));
+} catch {}
+fs.closeSync(held.pop()); // one descriptor left: too few for the stdio pipes of a child
+new NodeProcessRunner()
+  .run({ executable: process.execPath, args: ['-e', ''], cwd: __dirname, timeoutMs: 5000 })
+  .then(
+    () => ({ code: 'RESOLVED' }),
+    (error) => ({ code: error.code || error.name, details: error.details }),
+  )
+  .then((outcome) => {
+    for (const fd of held) fs.closeSync(fd);
+    setTimeout(() => process.stdout.write(JSON.stringify({ ...outcome, uncaught })), 50);
+  });
+`;
 
 let workDir: string;
 
@@ -297,6 +326,38 @@ describe('NodeProcessRunner with real processes: start failures', () => {
       const error = await rejectionOf(runner.run(nodeSpec('1', { cwd: notADirectory })));
       expect(error.code).toBe('AWM-PROC-001');
       expect(error.details).toEqual({ errno: 'ENOTDIR' });
+    },
+  );
+
+  it.skipIf(IS_WINDOWS)(
+    'rejects with AWM-PROC-001 EMFILE, without an uncaught error, when no descriptor is left for the pipes',
+    async () => {
+      // A separate Node process (soft fd limit 64) loads the real runner, exhausts its descriptors and
+      // then asks for a process. Node returns a child WITHOUT stdout/stderr and emits 'error' later.
+      const bundle = path.join(workDir, 'node-process-runner.cjs');
+      await build({
+        entryPoints: [RUNNER_SOURCE],
+        bundle: true,
+        platform: 'node',
+        format: 'cjs',
+        outfile: bundle,
+        logLevel: 'silent',
+      });
+      const harness = path.join(workDir, 'emfile-harness.cjs');
+      await writeFile(harness, EMFILE_HARNESS);
+      const result = await runner.run({
+        executable: '/bin/sh',
+        args: ['-c', 'ulimit -n 64 && exec "$0" "$1"', NODE, harness],
+        cwd: workDir,
+        timeoutMs: 15_000,
+      });
+      expect(result.stdout, `harness stderr: ${result.stderr}`).not.toBe('');
+      expect(JSON.parse(result.stdout)).toEqual({
+        code: 'AWM-PROC-001',
+        details: { errno: 'EMFILE' },
+        uncaught: [],
+      });
+      expect(result.exitCode).toBe(0);
     },
   );
 });

@@ -6,12 +6,12 @@
 import {
   access,
   chmod,
+  lstat,
   mkdir,
   mkdtemp,
   readdir,
   realpath,
   rm,
-  stat as fsStat,
   symlink,
   writeFile,
 } from 'node:fs/promises';
@@ -141,7 +141,7 @@ describe('isCaseSensitive on this machine', () => {
   it('caches the verdict for the volume', async () => {
     await mkdir(path.join(base, 'Alpha'));
     await mkdir(path.join(base, 'Beta'));
-    const stat = vi.fn((target: string) => fsStat(target, { bigint: true }));
+    const stat = vi.fn((target: string) => lstat(target, { bigint: true }));
     const probing = createPlatformAdapter({ homeDir: base, stat }).paths;
     const first = await probing.isCaseSensitive(path.join(base, 'Alpha'));
     const probeCalls = stat.mock.calls.length;
@@ -149,9 +149,31 @@ describe('isCaseSensitive on this machine', () => {
       path.join(realBase, 'Alpha'),
       realBase,
       path.join(realBase, 'aLPHA'),
+      // A case-sensitive verdict is confirmed by looking the original entry up again.
+      ...(first ? [path.join(realBase, 'Alpha')] : []),
     ]);
     expect(await probing.isCaseSensitive(path.join(base, 'Beta'))).toBe(first);
     expect(stat.mock.calls.slice(probeCalls)).toEqual([[path.join(realBase, 'Beta')]]);
+  });
+
+  it('treats a link named like the toggled spelling as another entry', async (ctx) => {
+    await mkdir(path.join(base, 'Proj'));
+    // Junction on Windows (no privileges needed); the type is ignored elsewhere.
+    const created = await symlink(
+      path.join(base, 'Proj'),
+      path.join(base, 'pROJ'),
+      'junction',
+    ).then(
+      () => true,
+      (error: unknown) => {
+        // A case-insensitive volume already has that name: both spellings cannot coexist there.
+        if (error instanceof Error && 'code' in error && error.code === 'EEXIST') return false;
+        throw error;
+      },
+    );
+    ctx.skip(!created, 'case-insensitive volume: "Proj" and "pROJ" name the same entry');
+    // A case-sensitive volume must stay case-sensitive even though "pROJ" leads to the same folder.
+    expect(await paths.isCaseSensitive(path.join(base, 'Proj'))).toBe(true);
   });
 
   it('gives two spellings of one folder the same key exactly when the volume ignores case', async () => {

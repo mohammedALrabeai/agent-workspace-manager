@@ -33,7 +33,10 @@ export interface PlatformAdapterOptions {
   readonly env?: Environment;
   /** Native realpath used by the path service; defaults to fs.promises.realpath. */
   readonly realpath?: RealpathFn;
-  /** stat used by the case-sensitivity probe; defaults to fs.promises.stat (bigint). */
+  /**
+   * Entry lookup used by the case-sensitivity probe, with lstat semantics (must not follow a final
+   * link); defaults to fs.promises.lstat (bigint).
+   */
   readonly stat?: StatFn;
   /** Windows only: decides whether directory symlinks work without elevation. */
   readonly probeDirectorySymlinks?: () => Promise<boolean>;

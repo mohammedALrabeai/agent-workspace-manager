@@ -7,28 +7,37 @@
  *  2. While another lock exists it is inspected. It is stale when its pid is not alive (signal-0 probe:
  *     ESRCH = dead, EPERM = alive but owned by another user) or when it is older than `staleMs`.
  *     Unparsable content (e.g. a contender between create and write) is aged by the file's mtime.
- *  3. A stale lock is taken over by atomically renaming it aside to a unique name - only one contender
- *     can win that rename - and creation is retried at once. The moved file is checked again: if a live
- *     lock replaced the stale one in between, it is put back with an exclusive copy that never
- *     overwrites a lock created in the meantime.
+ *  3. Stale locks are removed by one contender at a time: the holder of the takeover guard
+ *     `<lockPath>.takeover`, which is created and released exactly like a lock. Holding the guard, the
+ *     contender inspects the lock again and, if it is still stale, renames it aside to a unique name,
+ *     checks the moved file and deletes it; creation is then retried at once. Nobody else removes a stale
+ *     lock while the guard is held and nobody can create a lock while the stale one is in place, so the
+ *     file moved aside is the stale lock itself. A live lock is never moved: moving it would let a third
+ *     contender in, and putting it back after its owner had released it would leave a lock that nobody
+ *     releases. A guard left by a crashed contender is stale by the same rules and is removed the same
+ *     way (without a guard of its own).
  *  4. Otherwise wait with a capped exponential backoff until `timeoutMs` (AWM-CONC-002).
  *  5. Release (in `finally`) removes the lock only while it still holds this acquisition's token, using
  *     the same move-aside-and-verify step. Release never throws: a leftover lock simply becomes stale.
+ * A moved file that is not positively identified as removable - it does not qualify, is busy or cannot be
+ * read back - is put back with an exclusive copy, which never overwrites a lock created in the meantime.
  *
  * On Windows, EPERM/EBUSY while creating, reading or moving a lock file mean "being deleted / held by a
  * scanner" and are retried instead of failing.
  *
  * Limitations: the lock is advisory and not re-entrant (a nested withLock on the same path waits for
- * itself and times out). `fn` must complete within `staleMs`, otherwise a contender may legitimately
- * take the lock over. A process that crashes between the move-aside and the unlink leaves a harmless
- * `<lockPath>.<uuid>.aside` file behind.
+ * itself and times out). `fn` must complete within `staleMs`: such a lock may legitimately be taken over,
+ * and if its owner releases it at the very moment of the takeover, the successor's lock can be moved and
+ * put back too late. A process that crashes between the move-aside and the unlink leaves a harmless
+ * `<file>.<uuid>.aside` file behind; one that crashes while holding the takeover guard delays takeovers
+ * until the guard is judged stale (at once when its pid is gone, otherwise after `staleMs`).
  */
 import { constants as fsConstants } from 'node:fs';
 import * as fsp from 'node:fs/promises';
 import * as path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 
-import { AwmError, toAwmError } from '../../core/errors';
+import { AwmError, errnoOf, toAwmError } from '../../core/errors';
 import { randomIds, systemClock, type Clock, type IdGenerator } from '../../shared/clock';
 import type { FileLock } from '../storage/types';
 
@@ -44,6 +53,8 @@ const RELEASE_ATTEMPTS = 5;
 const MAX_LOCK_FILE_BYTES = 4096;
 /** process.kill only accepts 32-bit signed pids. */
 const MAX_PID = 0x7fffffff;
+/** Suffix of the guard file that serializes stale-lock takeovers (see the protocol above). */
+const TAKEOVER_GUARD_SUFFIX = '.takeover';
 
 /** JSON content of a lock file. */
 export interface LockRecord {
@@ -169,12 +180,39 @@ export class NodeFileLock implements FileLock {
     }
   }
 
-  /** True when no lock is left (released meanwhile, or stale and moved away here). */
+  /** True when no lock is left (released meanwhile, or stale and removed here). */
   private async clearIfStale(lockPath: string, staleMs: number): Promise<boolean> {
     const snapshot = await this.readSnapshot(lockPath);
     if (snapshot.state === 'missing') return true;
     if (snapshot.state === 'busy' || !this.isStale(snapshot, staleMs)) return false;
-    return (await this.removeIf(lockPath, (moved) => this.isStale(moved, staleMs))) === 'removed';
+    return this.takeOver(lockPath, staleMs);
+  }
+
+  /**
+   * Removes a stale lock while holding the takeover guard; true when no lock is left. When another
+   * contender holds the guard, only a guard it left behind by crashing is cleared, and the caller waits.
+   */
+  private async takeOver(lockPath: string, staleMs: number): Promise<boolean> {
+    const guardPath = `${lockPath}${TAKEOVER_GUARD_SUFFIX}`;
+    const guardToken = this.ids.uuid();
+    if (!(await this.tryCreate(guardPath, guardToken))) {
+      await this.removeIfStale(guardPath, staleMs);
+      return false;
+    }
+    try {
+      // Inspected again under the guard: a lock that is still stale now is the file the rename moves.
+      return await this.removeIfStale(lockPath, staleMs);
+    } finally {
+      await this.release(guardPath, guardToken);
+    }
+  }
+
+  /** Moves `file` aside and deletes it when it is stale; true when nothing is left at the path. */
+  private async removeIfStale(file: string, staleMs: number): Promise<boolean> {
+    const current = await this.readSnapshot(file);
+    if (current.state === 'missing') return true;
+    if (current.state === 'busy' || !this.isStale(current, staleMs)) return false;
+    return (await this.removeIf(file, (moved) => this.isStale(moved, staleMs))) === 'removed';
   }
 
   private isStale(lock: PresentLock, staleMs: number): boolean {
@@ -184,37 +222,40 @@ export class NodeFileLock implements FileLock {
   }
 
   /**
-   * Moves the lock aside (atomic: only one contender wins) and deletes it only when `shouldRemove`
-   * holds for the file that was actually moved; otherwise the lock is put back.
+   * Moves `file` aside (atomic: only one contender wins) and deletes it only when `shouldRemove` holds
+   * for the file that was actually moved. Anything else - a file that does not qualify, is busy or cannot
+   * be read back - is put back before the outcome (or the read error) is reported.
    */
   private async removeIf(
-    lockPath: string,
+    file: string,
     shouldRemove: (lock: PresentLock) => boolean,
   ): Promise<RemovalOutcome> {
-    const aside = `${lockPath}.${this.ids.uuid()}.aside`;
+    const aside = `${file}.${this.ids.uuid()}.aside`;
     try {
-      await fsp.rename(lockPath, aside);
+      await fsp.rename(file, aside);
     } catch (error) {
       if (errnoOf(error) === 'ENOENT') return 'removed';
       if (this.isWindowsContention(error)) return 'busy';
       throw toAwmError(error, 'AWM-FS-003');
     }
+    let outcome: RemovalOutcome = 'kept';
     try {
       const moved = await this.readSnapshot(aside);
-      if (moved.state === 'present' && shouldRemove(moved)) return 'removed';
-      await restoreLock(aside, lockPath);
-      return 'kept';
+      if (moved.state === 'busy') outcome = 'busy';
+      else if (moved.state === 'missing' || shouldRemove(moved)) outcome = 'removed';
+      return outcome;
     } finally {
+      if (outcome !== 'removed') await restoreLock(aside, file);
       await removeQuietly(aside);
     }
   }
 
-  /** Removes the lock only while it still holds `token`; never throws. */
-  private async release(lockPath: string, token: string): Promise<void> {
+  /** Removes the lock (or guard) only while it still holds `token`; never throws. */
+  private async release(file: string, token: string): Promise<void> {
     const isOurs = (lock: PresentLock): boolean => lock.record?.token === token;
     try {
       for (let attempt = 1; ; attempt += 1) {
-        if ((await this.releaseOnce(lockPath, isOurs)) !== 'busy' || attempt >= RELEASE_ATTEMPTS)
+        if ((await this.releaseOnce(file, isOurs)) !== 'busy' || attempt >= RELEASE_ATTEMPTS)
           return;
         await this.sleep(retryDelayMs(attempt));
       }
@@ -224,15 +265,15 @@ export class NodeFileLock implements FileLock {
   }
 
   private async releaseOnce(
-    lockPath: string,
+    file: string,
     isOurs: (lock: PresentLock) => boolean,
   ): Promise<RemovalOutcome> {
-    const current = await this.readSnapshot(lockPath);
+    const current = await this.readSnapshot(file);
     if (current.state === 'busy') return 'busy';
     if (current.state === 'missing') return 'removed';
     // Taken over by someone else (we exceeded staleMs): that lock is not ours to remove.
     if (!isOurs(current)) return 'kept';
-    return this.removeIf(lockPath, isOurs);
+    return this.removeIf(file, isOurs);
   }
 
   private async readSnapshot(file: string): Promise<LockSnapshot> {
@@ -284,7 +325,7 @@ export function parseLockRecord(text: string): LockRecord | undefined {
   return { pid, token, createdAt };
 }
 
-/** Puts a live lock back; COPYFILE_EXCL never overwrites a lock that was created in the meantime. */
+/** Puts a moved lock back; COPYFILE_EXCL never overwrites a lock that was created in the meantime. */
 async function restoreLock(aside: string, lockPath: string): Promise<void> {
   // EEXIST (a newer lock won) and any other failure mean the moved lock's owner has lost the lock;
   // nothing safer can be done, and its release will notice that the file no longer holds its token.
@@ -316,13 +357,4 @@ function requireDuration(value: number): number {
     throw new AwmError('AWM-VAL-001', { details: { reason: 'invalid-duration' } });
   }
   return value;
-}
-
-function errnoOf(error: unknown): string | undefined {
-  return typeof error === 'object' &&
-    error !== null &&
-    'code' in error &&
-    typeof error.code === 'string'
-    ? error.code
-    : undefined;
 }

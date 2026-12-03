@@ -12,8 +12,10 @@
  *
  * Because no escaping scheme is reliably safe against cmd.exe and the scripts it runs, nothing is
  * escaped: any executable path or argument containing a character that cmd.exe interprets, or that could
- * break the quoting, is rejected with AWM-VAL-001. The arguments we pass are fixed protocol tokens
- * (`auth`, `status`, `--json`, `--version`, UUIDs), so rejection never blocks legitimate use.
+ * break the quoting, is refused. The arguments we pass are fixed protocol tokens (`auth`, `status`,
+ * `--json`, `--version`, UUIDs), so an unsafe argument is invalid input (AWM-VAL-001). An unsafe
+ * executable path is a property of where the launcher is installed (e.g. a user folder named
+ * "Tom & Jerry"), so it is reported as AWM-CMP-007, whose recovery is reinstalling or moving the CLI.
  */
 import path from 'node:path';
 import { AwmError } from '../../core/errors';
@@ -67,11 +69,22 @@ export function findUnsafeCmdCharacter(value: string): string | undefined {
   return undefined;
 }
 
-function assertCmdSafe(value: string, field: 'executable' | 'argument', index?: number): void {
+/** The launcher's own location cannot be passed safely through cmd.exe (AWM-CMP-007). */
+function assertCmdSafeExecutable(executable: string): void {
+  const codePoint = findUnsafeCmdCharacter(executable);
+  if (codePoint !== undefined) {
+    throw new AwmError('AWM-CMP-007', {
+      details: { field: 'executable', reason: 'cmd-metacharacter', codePoint },
+    });
+  }
+}
+
+/** An argument cmd.exe would interpret is invalid input (AWM-VAL-001); its value is never echoed. */
+function assertCmdSafeArgument(value: string, index: number): void {
   const codePoint = findUnsafeCmdCharacter(value);
   if (codePoint !== undefined) {
     throw new AwmError('AWM-VAL-001', {
-      details: { field, index, reason: 'cmd-metacharacter', codePoint },
+      details: { field: 'argument', index, reason: 'cmd-metacharacter', codePoint },
     });
   }
 }
@@ -89,14 +102,15 @@ function quoteArgument(value: string): string {
  * Builds the complete operand of `cmd.exe /d /s /c`: the executable and every argument individually
  * quoted, wrapped in one more pair of quotes that `/s` strips, e.g.
  * `""C:\npm\claude.cmd" "auth" "status""`.
- * Throws AWM-VAL-001 when the executable is empty or any value contains a character cmd.exe interprets.
+ * Throws AWM-CMP-007 when the executable path contains a character cmd.exe interprets, and AWM-VAL-001
+ * when the executable is empty or an argument contains such a character.
  */
 export function buildCmdCommandLine(executable: string, args: readonly string[]): string {
   if (executable.length === 0) {
     throw new AwmError('AWM-VAL-001', { details: { field: 'executable', reason: 'empty' } });
   }
-  assertCmdSafe(executable, 'executable');
-  args.forEach((arg, index) => assertCmdSafe(arg, 'argument', index));
+  assertCmdSafeExecutable(executable);
+  args.forEach((arg, index) => assertCmdSafeArgument(arg, index));
   const tokens = [`"${executable}"`, ...args.map(quoteArgument)];
   return `"${tokens.join(' ')}"`;
 }

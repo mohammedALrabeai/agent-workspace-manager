@@ -46,7 +46,9 @@ describe('NodeFileSystem contract additions (readRange noFollow, setTimes)', () 
     const dir = join(tmp.path, 'd');
     await mkdir(dir);
     expect(await codeOf(fs.readRange(dir, 0, 1, { noFollow: true }))).toBe('AWM-FS-002');
-    expect(await codeOf(fs.readRange(join(tmp.path, 'missing'), 0, 1, { noFollow: true }))).toBe('AWM-FS-001');
+    expect(await codeOf(fs.readRange(join(tmp.path, 'missing'), 0, 1, { noFollow: true }))).toBe(
+      'AWM-FS-001',
+    );
   });
 
   it('setTimes updates the modification time', async () => {
@@ -57,21 +59,26 @@ describe('NodeFileSystem contract additions (readRange noFollow, setTimes)', () 
     expect((await stat(file)).mtime.toISOString()).toBe(when.toISOString());
   });
 
-  it.skipIf(process.platform === 'win32')('setTimes on a link changes the link, never the target', async () => {
-    const file = join(tmp.path, 'target.jsonl');
-    const link = join(tmp.path, 'link.jsonl');
-    await writeFile(file, 'x');
-    await symlink(file, link);
-    const before = (await stat(file)).mtimeMs;
-    await fs.setTimes(link, new Date('2020-01-01T00:00:00Z'), new Date('2020-01-01T00:00:00Z'));
-    expect((await stat(file)).mtimeMs).toBe(before);
-  });
+  it.skipIf(process.platform === 'win32')(
+    'setTimes on a link changes the link, never the target',
+    async () => {
+      const file = join(tmp.path, 'target.jsonl');
+      const link = join(tmp.path, 'link.jsonl');
+      await writeFile(file, 'x');
+      await symlink(file, link);
+      const before = (await stat(file)).mtimeMs;
+      await fs.setTimes(link, new Date('2020-01-01T00:00:00Z'), new Date('2020-01-01T00:00:00Z'));
+      expect((await stat(file)).mtimeMs).toBe(before);
+    },
+  );
 
   it('setTimes validates input and maps missing files', async () => {
     const file = join(tmp.path, 'f');
     await writeFile(file, 'x');
     expect(await codeOf(fs.setTimes('relative/path', new Date(), new Date()))).toBe('AWM-VAL-001');
     expect(await codeOf(fs.setTimes(file, new Date('invalid'), new Date()))).toBe('AWM-VAL-001');
-    expect(await codeOf(fs.setTimes(join(tmp.path, 'missing'), new Date(), new Date()))).toBe('AWM-FS-001');
+    expect(await codeOf(fs.setTimes(join(tmp.path, 'missing'), new Date(), new Date()))).toBe(
+      'AWM-FS-001',
+    );
   });
 });

@@ -18,6 +18,7 @@ export class FakeChildProcess extends EventEmitter {
   exitCode: number | null = null;
   signalCode: NodeJS.Signals | null = null;
   readonly kill = vi.fn((_signal?: NodeJS.Signals): boolean => true);
+  readonly unref = vi.fn((): void => undefined);
   /** Undefined when the process could not be started (as in Node). */
   readonly pid: number | undefined;
   private exited = false;
@@ -58,6 +59,30 @@ export class FakeChildProcess extends EventEmitter {
   private maybeClose(): void {
     if (this.exited && this.openPipes === 0) this.emit('close', this.exitCode, this.signalCode);
   }
+}
+
+/**
+ * What `child_process.spawn` returns when it cannot even create the stdio pipes (EMFILE / ENFILE): no
+ * pid and NO stdout/stderr streams; on the next tick Node emits 'error' and then 'close' with the
+ * negative errno as exit code (lib/internal/child_process.js returns early before wiring up stdio).
+ */
+export function childWithoutPipes(errno: string, exitCode: number): PipedChildProcess {
+  const child = Object.assign(new EventEmitter(), {
+    pid: undefined,
+    stdin: undefined,
+    stdout: undefined,
+    stderr: undefined,
+    kill: vi.fn((): boolean => false),
+    unref: vi.fn((): void => undefined),
+  });
+  process.nextTick(() => {
+    child.emit(
+      'error',
+      Object.assign(new Error(`spawn ${errno}`), { code: errno, syscall: 'spawn' }),
+    );
+    child.emit('close', exitCode, null);
+  });
+  return child as unknown as PipedChildProcess;
 }
 
 export interface SpawnCall {

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { AwmError } from '../../../../src/core/errors';
+import * as executables from '../../../../src/infrastructure/process/executables';
 import {
-  errnoOf,
   findOnPath,
   getEnvVariable,
   hasAlternateDataStream,
@@ -158,13 +158,17 @@ describe('hasAlternateDataStream', () => {
   });
 });
 
-describe('errnoOf', () => {
-  it('extracts a string code and ignores everything else', () => {
-    expect(errnoOf(errnoError('EACCES'))).toBe('EACCES');
-    expect(errnoOf(new Error('plain'))).toBeUndefined();
-    expect(errnoOf({ code: 13 })).toBeUndefined();
-    expect(errnoOf('ENOENT')).toBeUndefined();
-    expect(errnoOf(null)).toBeUndefined();
+describe('errno handling', () => {
+  it('uses the shared errnoOf of src/core/errors instead of exporting its own copy', () => {
+    expect(Object.keys(executables)).not.toContain('errnoOf');
+  });
+
+  it('treats a failure whose code is not a string as an internal error, not as "not found"', async () => {
+    const odd = Object.assign(new Error('odd'), { code: 13 });
+    const fs = new MemoryFileSystem(false, {}, { realpath: odd });
+    const error = await rejectionOf(validateExecutable('/opt/tool', 'linux', fs));
+    expect(error.code).toBe('AWM-INT-001');
+    expect(error.cause).toBe(odd);
   });
 });
 
@@ -373,6 +377,17 @@ describe('validateExecutable error mapping with POSIX rules', () => {
     expect(error.code).toBe('AWM-INT-001');
   });
 
+  it('treats an execute check failing without errno as an internal error, not as "not executable"', async () => {
+    // Regression: findOnPath silently skipped such candidates, hiding the adapter failure.
+    const failure = new Error('file system adapter bug');
+    const fs = new MemoryFileSystem(false, { '/opt/bin/claude': file }, { access: failure });
+    const error = await rejectionOf(validateExecutable('/opt/bin/claude', 'linux', fs));
+    expect(error.code).toBe('AWM-INT-001');
+    expect(error.cause).toBe(failure);
+    const lookup = await rejectionOf(findOnPath(['claude'], { PATH: '/opt/bin' }, 'linux', fs));
+    expect(lookup.code).toBe('AWM-INT-001');
+  });
+
   it('rejects relative POSIX paths', async () => {
     const error = await rejectionOf(
       validateExecutable('bin/claude', 'linux', new MemoryFileSystem(false)),
@@ -435,6 +450,19 @@ describe('findOnPath with Windows rules', () => {
     const env = { Path: ';.;relative;\\rooted;C:drive;"C:\\safe"', PATHEXT: '.EXE' };
     await expect(findOnPath(['claude'], env, 'win32', fs)).resolves.toBe('C:\\safe\\claude.exe');
     expect(fs.probed).toEqual(['C:\\safe\\claude.EXE']);
+  });
+
+  it('skips a PATH entry that names an alternate data stream instead of failing the whole lookup', async () => {
+    // Regression: the stream check of validateExecutable threw AWM-VAL-001 for the candidate built from
+    // the malformed entry, and that error aborted discovery although C:\npm\claude.exe exists.
+    const fs = new MemoryFileSystem(true, { 'C:\\npm\\claude.exe': file });
+    const env = { Path: 'C:\\bad:entry;C:\\npm', PATHEXT: '.EXE' };
+    await expect(findOnPath(['claude'], env, 'win32', fs)).resolves.toBe('C:\\npm\\claude.exe');
+    expect(fs.probed).toEqual(['C:\\npm\\claude.EXE']);
+    expect(splitSearchPath('C:\\a:b;\\\\?\\C:\\c:d;\\\\?\\C:\\ok;C:\\x', 'win32')).toEqual([
+      '\\\\?\\C:\\ok',
+      'C:\\x',
+    ]);
   });
 
   it('skips candidates that are not usable and continues searching', async () => {

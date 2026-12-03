@@ -24,6 +24,7 @@ import type {
   SettingsPort,
   SettingsScope,
   TerminalExitReason,
+  ShellLaunchSpec,
   TerminalLaunchSpec,
   TerminalPort,
   WorkspacePort,
@@ -219,6 +220,7 @@ export class FakeLaunchedTerminal implements LaunchedTerminal {
 
 export class FakeTerminalPort implements TerminalPort {
   readonly launched: FakeLaunchedTerminal[] = [];
+  readonly shells: Array<{ spec: ShellLaunchSpec; terminal: FakeLaunchedTerminal }> = [];
   windowEnvironment: { vars: Record<string, string>; description: string } | undefined;
   /** Called synchronously for every launch (e.g. to auto-exit terminals in tests). */
   onLaunch: ((terminal: FakeLaunchedTerminal) => void) | undefined;
@@ -228,6 +230,14 @@ export class FakeTerminalPort implements TerminalPort {
     if (options?.reveal ?? true) t.show();
     this.launched.push(t);
     this.onLaunch?.(t);
+    return t;
+  }
+
+  launchShell(spec: ShellLaunchSpec, options?: { readonly reveal?: boolean }): LaunchedTerminal {
+    const asLaunch: TerminalLaunchSpec = { name: spec.name, executable: '<shell>', args: [], cwd: spec.cwd, env: spec.env };
+    const t = new FakeLaunchedTerminal(`shell-${this.shells.length + 1}`, asLaunch);
+    if (options?.reveal ?? true) t.show();
+    this.shells.push({ spec, terminal: t });
     return t;
   }
 

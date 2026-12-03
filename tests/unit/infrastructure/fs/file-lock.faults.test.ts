@@ -77,6 +77,22 @@ function failLockReads(lockPath: string, code: string): void {
   );
 }
 
+/** Fails the first read of a file that was moved aside ("<file>.<uuid>.aside") with `code`. */
+function failFirstAsideRead(code: string): void {
+  let failed = false;
+  vi.mocked(fsp.open).mockImplementation(async (file, flags, mode) => {
+    if (!failed && String(file).endsWith('.aside') && flags === 'r') {
+      failed = true;
+      throw errnoError(code);
+    }
+    return actualFs.open(file, flags, mode);
+  });
+}
+
+function isoAgo(time: FakeTime, ms: number): string {
+  return new Date(time.nowMs - ms).toISOString();
+}
+
 describe('acquisition faults', () => {
   it('retries at once when the lock disappears between attempts', async () => {
     const time = new FakeTime();
@@ -262,30 +278,129 @@ describe('takeover faults', () => {
     expect(readLock(lockPath)).toMatchObject({ token: 'crashed' });
   });
 
-  it('never overwrites a lock created while a live lock was moved aside', async () => {
+  it('never overwrites a lock created while a moved live lock was aside', async () => {
     const time = new FakeTime();
     const lockPath = path.join(tmp(), 'a.lock');
-    const replacement = record(777, 'replacement', time);
+    const successor = record(777, 'successor', time);
     const newest = record(888, 'newest', time);
-    writeLock(lockPath, record(DEAD_PID, 'stale', time));
-    let swapped = false;
-    const probe = (pid: number): boolean => {
-      if (pid === DEAD_PID && !swapped) {
-        swapped = true;
-        writeLock(lockPath, replacement); // a live contender replaced the stale lock before our rename
-      }
-      return pid !== DEAD_PID;
-    };
+    // Older than staleMs although its owner is alive: taking it over is legitimate...
+    writeLock(lockPath, { ...record(777, 'slow', time), createdAt: isoAgo(time, 60_000) });
     vi.mocked(fsp.rename).mockImplementationOnce(async (from, to) => {
+      writeLock(lockPath, successor); // ...but the slow owner released it and a successor took it
       await actualFs.rename(from, to);
-      writeLock(lockPath, newest); // a third contender created a lock while ours was moved aside
+      writeLock(lockPath, newest); // and a third contender created a lock while it was moved aside
     });
     await expectAwmError(
-      lockFor(time, 'linux', probe).withLock(lockPath, async () => 'x', { timeoutMs: 30 }),
+      lockFor(time, 'linux', () => true).withLock(lockPath, async () => 'x', { timeoutMs: 30 }),
       'AWM-CONC-002',
     );
     expect(readLock(lockPath)).toEqual(newest);
     expect(fs.readdirSync(tmp())).toEqual(['a.lock']);
+  });
+
+  it('puts a moved lock back when it cannot be read back', async () => {
+    const time = new FakeTime();
+    const lockPath = path.join(tmp(), 'a.lock');
+    const successor = record(777, 'successor', time);
+    writeLock(lockPath, { ...record(777, 'slow', time), createdAt: isoAgo(time, 60_000) });
+    vi.mocked(fsp.rename).mockImplementationOnce(async (from, to) => {
+      writeLock(lockPath, successor); // a live successor is what actually gets moved
+      await actualFs.rename(from, to);
+    });
+    failFirstAsideRead('EMFILE');
+    const error = await expectAwmError(
+      lockFor(time, 'linux', () => true).withLock(lockPath, async () => 'x', { timeoutMs: 30 }),
+      'AWM-FS-002',
+    );
+    expect(error.details.errno).toBe('EMFILE');
+    expect(readLock(lockPath)).toEqual(successor);
+    expect(fs.readdirSync(tmp())).toEqual(['a.lock']);
+  });
+
+  it('treats a moved file that vanished before it could be read as removed', async () => {
+    const time = new FakeTime();
+    const lockPath = path.join(tmp(), 'a.lock');
+    writeLock(lockPath, record(DEAD_PID, 'crashed', time));
+    failFirstAsideRead('ENOENT');
+    expect(await lockFor(time, 'linux').withLock(lockPath, async () => 'ok')).toBe('ok');
+    expect(time.sleeps).toEqual([]);
+  });
+});
+
+describe('concurrent takeovers', () => {
+  it('never moves a live lock that replaced the stale one, so a released lock is never resurrected', async () => {
+    const time = new FakeTime();
+    const lockPath = path.join(tmp(), 'a.lock');
+    writeLock(lockPath, record(DEAD_PID, 'crashed', time));
+    const winner = record(process.pid, 'winner', time);
+    let winnerHoldsLock = false;
+    let winnerReleased = false;
+    // While this contender judges the dead lock, another contender takes it over and holds it...
+    const probe = (pid: number): boolean => {
+      if (pid === DEAD_PID && !winnerHoldsLock) {
+        winnerHoldsLock = true;
+        fs.unlinkSync(lockPath);
+        writeLock(lockPath, winner);
+      }
+      return pid !== DEAD_PID;
+    };
+    // ...and releases it (removes it if it still holds its token) at the next rename of any contender.
+    vi.mocked(fsp.rename).mockImplementation(async (from, to) => {
+      await actualFs.rename(from, to);
+      if (winnerHoldsLock && !winnerReleased) {
+        winnerReleased = true;
+        if (fs.existsSync(lockPath) && (readLock(lockPath) as LockRecord).token === winner.token) {
+          fs.unlinkSync(lockPath);
+        }
+      }
+    });
+    const result = await lockFor(time, 'linux', probe).withLock(lockPath, async () => 'acquired', {
+      timeoutMs: 1_000,
+    });
+    expect(result).toBe('acquired');
+    expect(winnerReleased).toBe(true);
+    expect(fs.readdirSync(tmp())).toEqual([]);
+  });
+
+  it('leaves the takeover to the contender holding the guard', async () => {
+    const time = new FakeTime();
+    const lockPath = path.join(tmp(), 'a.lock');
+    writeLock(lockPath, record(DEAD_PID, 'crashed', time));
+    const guard = record(777, 'other-taker', time);
+    writeLock(`${lockPath}.takeover`, guard);
+    await expectAwmError(
+      lockFor(time, 'linux').withLock(lockPath, async () => 'x', { timeoutMs: 30 }),
+      'AWM-CONC-002',
+    );
+    expect(readLock(lockPath)).toMatchObject({ token: 'crashed' });
+    expect(readLock(`${lockPath}.takeover`)).toEqual(guard);
+  });
+
+  it('waits and retries when the takeover guard is released before it can be inspected', async () => {
+    const time = new FakeTime();
+    const lockPath = path.join(tmp(), 'a.lock');
+    writeLock(lockPath, record(DEAD_PID, 'crashed', time));
+    let guardBusy = true;
+    vi.mocked(fsp.open).mockImplementation(async (file, flags, mode) => {
+      if (guardBusy && String(file) === `${lockPath}.takeover` && flags === 'wx') {
+        guardBusy = false; // another contender held the guard and released it right away
+        throw errnoError('EEXIST');
+      }
+      return actualFs.open(file, flags, mode);
+    });
+    expect(await lockFor(time, 'linux').withLock(lockPath, async () => 'ok')).toBe('ok');
+    expect(time.sleeps).toEqual([5]);
+    expect(fs.readdirSync(tmp())).toEqual([]);
+  });
+
+  it('clears a takeover guard left by a crashed contender and then takes the lock over', async () => {
+    const time = new FakeTime();
+    const lockPath = path.join(tmp(), 'a.lock');
+    writeLock(lockPath, record(DEAD_PID, 'crashed', time));
+    writeLock(`${lockPath}.takeover`, record(DEAD_PID, 'crashed-taker', time));
+    expect(await lockFor(time, 'linux').withLock(lockPath, async () => 'ok')).toBe('ok');
+    expect(time.sleeps).toEqual([5]);
+    expect(fs.readdirSync(tmp())).toEqual([]);
   });
 });
 
@@ -307,6 +422,16 @@ describe('release faults', () => {
     const lockPath = path.join(tmp(), 'a.lock');
     await lockFor(time, 'win32').withLock(lockPath, async () => {
       vi.mocked(fsp.rename).mockRejectedValueOnce(errnoError('EBUSY'));
+    });
+    expect(time.sleeps).toEqual([10]);
+    expect(fs.readdirSync(tmp())).toEqual([]);
+  });
+
+  it('retries when the moved lock cannot be read back yet under Windows rules', async () => {
+    const time = new FakeTime();
+    const lockPath = path.join(tmp(), 'a.lock');
+    await lockFor(time, 'win32').withLock(lockPath, async () => {
+      failFirstAsideRead('EBUSY');
     });
     expect(time.sleeps).toEqual([10]);
     expect(fs.readdirSync(tmp())).toEqual([]);
