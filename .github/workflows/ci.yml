@@ -41,10 +41,14 @@ jobs:
         run: npm ci
 
       - name: Type check
-        run: npm run typecheck
+        run: npm run typecheck && npm run typecheck:e2e
 
       - name: Lint
         run: npm run lint
+
+      - name: Formatting (Prettier)
+        if: runner.os == 'Linux'
+        run: npm run format:check
 
       - name: Unit, integration, security and compatibility tests with coverage
         run: npm run test:coverage

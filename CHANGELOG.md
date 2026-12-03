@@ -6,6 +6,7 @@ follow Semantic Versioning.
 ## [Unreleased] — 0.1.0 (development)
 
 ### Added
+
 - Project foundation: strict TypeScript, esbuild, ESLint security guardrails, vitest projects, CI matrix,
   manual release workflow with Trusted Publishing, secret/bidi/control-character scanner.
 - Phase 00 research (7 areas, adversarially verified) and technical feasibility synthesis.
@@ -16,4 +17,5 @@ follow Semantic Versioning.
 - UI contract: 55 commands, 5 views, walkthrough, English and Arabic manifest strings.
 
 ### Security
+
 - No credential handling, no network code, no shell execution, no silent deletion by design.

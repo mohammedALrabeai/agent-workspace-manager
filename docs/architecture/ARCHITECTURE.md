@@ -40,6 +40,7 @@ src/core/**, src/shared/**  errors, logger, redaction, events, ids, clock, const
 ```
 
 Rules (enforced by review; ESLint enforces the security subset):
+
 - Imports point downwards only. `vscode` may be imported only by `extension.ts`, `ui/**`, `adapters/vscode/**`.
 - Modules receive dependencies through constructors (interfaces from `*/types.ts`); no singletons.
 - Every user-visible string goes through `vscode.l10n.t` in `ui/**` (or `%key%` in the manifest).
@@ -47,27 +48,27 @@ Rules (enforced by review; ESLint enforces the security subset):
 
 ## 3. Module map
 
-| Module | Responsibility | Contract | Key implementation |
-|---|---|---|---|
-| infrastructure/fs | atomic writes, bounded/no-follow reads, owned-root deletion, links, hashing, locks | `fs/types.ts` | `NodeFileSystem`, `NodeFileLock` |
-| infrastructure/process | spawn without shell, env overlay, timeouts (kill/abandon), caps, PATH lookup, cmd.exe shim rules | `process/types.ts` | `NodeProcessRunner`, `findOnPath`, `validateExecutable` |
-| infrastructure/storage | machine-wide registry (lock + revision + polling), window presence | `storage/types.ts` | `FileRegistryStore`, `FilePresenceStore` |
-| adapters/platforms | home, canonical keys, case sensitivity, install candidates, link capabilities | `platforms/types.ts` | `createPlatformAdapter` |
-| adapters/claude/cli | version gates, discovery/runtime, `auth status` runner + tolerant parser, environment builder, launch specs | `claude/types.ts` | `CachedClaudeRuntime`, `CliAuthStatusRunner`, `DefaultLaunchSpecBuilder` |
-| adapters/claude/storage | project-dir encoder, layout, retention key, bounded transcript reader | `claude/types.ts` | `ClaudeLayoutService`, `BoundedTranscriptReader` |
-| adapters/vscode | settings, terminals, workspace, official-extension detection, memento, environment info, log sink | `vscode/ports.ts` | Batch 3 |
-| modules/accounts | add/import/discover/edit/remove, verification + outcome mapping, per-account auth state | `accounts/types.ts` | `RegistryAccountService` |
-| modules/authentication | official login flow in a visible terminal | `authentication/types.ts` | `TerminalLoginService` |
-| modules/switching | window account (state machine, terminal env, conflicts, presence), panel account (settings transaction) | `switching/types.ts` | Batch 2b |
-| modules/workspaces | canonical workspace identity, bindings, worktrees, moved folders | `workspaces/types.ts` | `RegistryWorkspaceBindingService`, `FileGitFingerprintReader` |
-| modules/sessions | catalog (discovery, filters, history map), resume, explicit import (fork/copy) | `sessions/types.ts` | Batch 2b |
-| modules/history | isolated / per-project / global policy, grants, retention info | `history/types.ts` | Batch 2b |
-| modules/backup | manifests + SHA-256, verify, restore (quarantine first), retention | `backup/types.ts` | `FileBackupService` |
-| modules/recovery | data-driven journals, step handlers, rollback, quarantine | `recovery/types.ts` | `JournalTransactionManager` |
-| modules/diagnostics | checks, report export with redaction | `diagnostics/types.ts` | Batch 2b |
-| modules/compatibility | environment support (local/remote/web/fork) | — | Batch 2b |
-| modules/security | validators, trust guard | functions/classes | `validators.ts`, `TrustGuard` |
-| modules/settings | typed settings (User/Profile layer only) | `settings/types.ts` | `ConfigurationExtensionSettings` |
+| Module                  | Responsibility                                                                                              | Contract                  | Key implementation                                                       |
+| ----------------------- | ----------------------------------------------------------------------------------------------------------- | ------------------------- | ------------------------------------------------------------------------ |
+| infrastructure/fs       | atomic writes, bounded/no-follow reads, owned-root deletion, links, hashing, locks                          | `fs/types.ts`             | `NodeFileSystem`, `NodeFileLock`                                         |
+| infrastructure/process  | spawn without shell, env overlay, timeouts (kill/abandon), caps, PATH lookup, cmd.exe shim rules            | `process/types.ts`        | `NodeProcessRunner`, `findOnPath`, `validateExecutable`                  |
+| infrastructure/storage  | machine-wide registry (lock + revision + polling), window presence                                          | `storage/types.ts`        | `FileRegistryStore`, `FilePresenceStore`                                 |
+| adapters/platforms      | home, canonical keys, case sensitivity, install candidates, link capabilities                               | `platforms/types.ts`      | `createPlatformAdapter`                                                  |
+| adapters/claude/cli     | version gates, discovery/runtime, `auth status` runner + tolerant parser, environment builder, launch specs | `claude/types.ts`         | `CachedClaudeRuntime`, `CliAuthStatusRunner`, `DefaultLaunchSpecBuilder` |
+| adapters/claude/storage | project-dir encoder, layout, retention key, bounded transcript reader                                       | `claude/types.ts`         | `ClaudeLayoutService`, `BoundedTranscriptReader`                         |
+| adapters/vscode         | settings, terminals, workspace, official-extension detection, memento, environment info, log sink           | `vscode/ports.ts`         | Batch 3                                                                  |
+| modules/accounts        | add/import/discover/edit/remove, verification + outcome mapping, per-account auth state                     | `accounts/types.ts`       | `RegistryAccountService`                                                 |
+| modules/authentication  | official login flow in a visible terminal                                                                   | `authentication/types.ts` | `TerminalLoginService`                                                   |
+| modules/switching       | window account (state machine, terminal env, conflicts, presence), panel account (settings transaction)     | `switching/types.ts`      | Batch 2b                                                                 |
+| modules/workspaces      | canonical workspace identity, bindings, worktrees, moved folders                                            | `workspaces/types.ts`     | `RegistryWorkspaceBindingService`, `FileGitFingerprintReader`            |
+| modules/sessions        | catalog (discovery, filters, history map), resume, explicit import (fork/copy)                              | `sessions/types.ts`       | Batch 2b                                                                 |
+| modules/history         | isolated / per-project / global policy, grants, retention info                                              | `history/types.ts`        | Batch 2b                                                                 |
+| modules/backup          | manifests + SHA-256, verify, restore (quarantine first), retention                                          | `backup/types.ts`         | `FileBackupService`                                                      |
+| modules/recovery        | data-driven journals, step handlers, rollback, quarantine                                                   | `recovery/types.ts`       | `JournalTransactionManager`                                              |
+| modules/diagnostics     | checks, report export with redaction                                                                        | `diagnostics/types.ts`    | Batch 2b                                                                 |
+| modules/compatibility   | environment support (local/remote/web/fork)                                                                 | —                         | Batch 2b                                                                 |
+| modules/security        | validators, trust guard                                                                                     | functions/classes         | `validators.ts`, `TrustGuard`                                            |
+| modules/settings        | typed settings (User/Profile layer only)                                                                    | `settings/types.ts`       | `ConfigurationExtensionSettings`                                         |
 
 ### Provider extension point (spec §07)
 
@@ -92,18 +93,18 @@ Heavy work (CLI discovery, transcript scans) is lazy and cancellable.
 
 ## 5. Data stores
 
-| Store | Location | Scope | Content | Written by |
-|---|---|---|---|---|
-| Registry | `~/.agent-workspace-manager/registry.json` (0600) | machine (all windows/profiles) | accounts, bindings, share grants, import records, preferences | `FileRegistryStore` (lock + revision) |
-| Presence | `~/.agent-workspace-manager/windows/<id>.json` | machine | live windows: workspace key, selected account | `FilePresenceStore` |
-| Backups | `~/.agent-workspace-manager/backups/<id>/` | machine | manifest + files + settings snapshots | `FileBackupService` |
-| Journals | `~/.agent-workspace-manager/journals/<id>.json` | machine | transaction steps and status | `JournalTransactionManager` |
-| Quarantine | `~/.agent-workspace-manager/quarantine/` | machine | anything "removed" by undo/restore | recovery |
-| Probe dir | `~/.agent-workspace-manager/probe/` | machine | empty config dir for `--version` probes | runtime |
-| Profile state | `ExtensionContext.globalState` | per VS Code profile | panel-account marker and baseline backup id | panel service |
-| Window state | `ExtensionContext.workspaceState` | per workspace | manual selection, UI filters | UI |
-| Terminal env | `environmentVariableCollection` | per workspace | `CLAUDE_CONFIG_DIR` for this window's terminals | switching |
-| Account dirs | `~/.claude-clients/<slug>` or imported paths | — | Claude Code's own data (read-only for us except explicit imports) | Claude Code |
+| Store         | Location                                          | Scope                          | Content                                                           | Written by                            |
+| ------------- | ------------------------------------------------- | ------------------------------ | ----------------------------------------------------------------- | ------------------------------------- |
+| Registry      | `~/.agent-workspace-manager/registry.json` (0600) | machine (all windows/profiles) | accounts, bindings, share grants, import records, preferences     | `FileRegistryStore` (lock + revision) |
+| Presence      | `~/.agent-workspace-manager/windows/<id>.json`    | machine                        | live windows: workspace key, selected account                     | `FilePresenceStore`                   |
+| Backups       | `~/.agent-workspace-manager/backups/<id>/`        | machine                        | manifest + files + settings snapshots                             | `FileBackupService`                   |
+| Journals      | `~/.agent-workspace-manager/journals/<id>.json`   | machine                        | transaction steps and status                                      | `JournalTransactionManager`           |
+| Quarantine    | `~/.agent-workspace-manager/quarantine/`          | machine                        | anything "removed" by undo/restore                                | recovery                              |
+| Probe dir     | `~/.agent-workspace-manager/probe/`               | machine                        | empty config dir for `--version` probes                           | runtime                               |
+| Profile state | `ExtensionContext.globalState`                    | per VS Code profile            | panel-account marker and baseline backup id                       | panel service                         |
+| Window state  | `ExtensionContext.workspaceState`                 | per workspace                  | manual selection, UI filters                                      | UI                                    |
+| Terminal env  | `environmentVariableCollection`                   | per workspace                  | `CLAUDE_CONFIG_DIR` for this window's terminals                   | switching                             |
+| Account dirs  | `~/.claude-clients/<slug>` or imported paths      | —                              | Claude Code's own data (read-only for us except explicit imports) | Claude Code                           |
 
 Nothing personal is ever written into the workspace (`.vscode/`) or synced through Settings Sync.
 

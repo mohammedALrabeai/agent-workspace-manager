@@ -6,6 +6,7 @@
   §10.8; docs/research/COMPETITOR_ANALYSIS.md §0.6; local manifest inspection (2.1.334)
 
 ## Context
+
 The official extension reads `claudeCode.environmentVariables`, which is **machine-scoped** (workspace
 scope removed in 2.1.193, closed "not planned"). It builds its child-process environment from the
 extension host's `process.env` plus that setting, and it refreshes all of its Claude hosts when
@@ -13,6 +14,7 @@ extension host's `process.env` plus that setting, and it refreshes all of its Cl
 (≥ 2.1.284); host-side features follow the CLI's `configDirectory` from 2.1.269/2.1.284, with known gaps.
 
 Options considered:
+
 1. Write `claudeCode.environmentVariables` (User/Profile settings) — documented; affects every window of
    the profile.
 2. Mutate the extension host's `process.env` before the official extension spawns (what one competitor
@@ -24,6 +26,7 @@ Options considered:
    switched through a stable extension API.
 
 ## Decision
+
 - **Per-window / per-workspace binding is guaranteed only for terminals** launched by this extension
   (explicit process environment) and for terminals the user opens in that window
   (`environmentVariableCollection`).
@@ -40,6 +43,7 @@ Options considered:
   sets `claudeProcessWrapper`, and offers "Restore original settings" (baseline) before uninstall.
 
 ## Consequences
+
 - Parallel windows with different accounts in the official panel require separate VS Code profiles; this
   is documented honestly instead of claimed.
 - Terminal mode is the primary, fully verifiable mode.

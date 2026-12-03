@@ -20,6 +20,7 @@ import { isSafeDisplayText } from '../../modules/security/validators';
 import { settingsSnapshotEntry } from '../../modules/switching/settings-transaction';
 import { COMMANDS, OFFICIAL_SETTINGS } from '../../shared/ids';
 import {
+  automaticBackupTitle,
   backupMessages as m,
   common,
   operationName,
@@ -128,7 +129,7 @@ function backupItem(ctx: CommandContext, summary: BackupSummary): ValueItem<stri
     relativeTime(summary.createdAt, ctx.services.clock.now(), language) ?? summary.createdAt;
   const kind = summary.kind === 'manual' ? m.kindManual() : m.kindAutomatic();
   return {
-    label: plain(summary.description),
+    label: automaticBackupTitle(summary.operation) ?? plain(summary.description),
     description: `${when} · ${kind}`,
     detail: m.backupDetail(summary.fileCount, formatBytes(summary.totalBytes, language)),
     value: summary.id,

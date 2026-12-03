@@ -19,6 +19,7 @@ import {
 } from '../../../../src/ui/commands/pickers';
 import type { CommandContext } from '../../../../src/ui/commands/context';
 import {
+  automaticBackupTitle,
   colorName,
   healthText,
   importBlockerText,
@@ -28,11 +29,7 @@ import {
   resumeWarningText,
   verificationMessage,
 } from '../../../../src/ui/messages/commands';
-import {
-  fake,
-  window as fakeWindow,
-  type FakeQuickPick,
-} from '../../../support/vscode-fake';
+import { fake, window as fakeWindow, type FakeQuickPick } from '../../../support/vscode-fake';
 import {
   ACCOUNT_A,
   ACCOUNT_B,
@@ -298,5 +295,22 @@ describe('message switches', () => {
     expect(operationName('account.archive')).toBe('Account folder archive');
     expect(operationName('manual')).toBe('Manual backup');
     expect(operationName('something.else')).toBeUndefined();
+  });
+
+  it('titles automatic backups by their operation and leaves manual backups to their description', () => {
+    const titles = [
+      'settings.baseline',
+      'settings.apply',
+      'settings.restore',
+      'session.import',
+    ].map(automaticBackupTitle);
+    expect(titles).toEqual([
+      'Original Claude Code panel settings (before the first change)',
+      'Before changing the Claude Code panel account',
+      'Before restoring the previous Claude Code panel account',
+      'Before importing a conversation from another account',
+    ]);
+    expect(automaticBackupTitle('manual')).toBeUndefined();
+    expect(automaticBackupTitle('something.else')).toBeUndefined();
   });
 });

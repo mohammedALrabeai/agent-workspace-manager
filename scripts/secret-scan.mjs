@@ -7,68 +7,13 @@
 // that deliberately contain FAKE token shapes must carry that marker).
 import { execFileSync } from 'node:child_process';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
-import { homedir, userInfo } from 'node:os';
 import { join, relative } from 'node:path';
+import { BINARY_FILE_PATTERN, createSecretRules, scanText } from './lib/secret-rules.mjs';
 
-// Placeholder user names that may appear in synthetic test paths and documentation examples.
-const PLACEHOLDERS =
-  '(?:<|\\$|%|user|username|name|you|me\\b|runner|runneradmin|example|tester|test|someone|alice|bob|jane|john|dev|demo|sample|person|other|linuxbrew)';
-
-const RULES = [
-  { id: 'anthropic-api-key', re: /sk-ant-(?:api|admin)\d{2}-[A-Za-z0-9_-]{20,}/ },
-  { id: 'anthropic-oauth-token', re: /sk-ant-o(?:at|rt)\d{2}-[A-Za-z0-9_-]{20,}/ },
-  { id: 'generic-anthropic-key', re: /sk-ant-[A-Za-z0-9_-]{30,}/ },
-  { id: 'private-key-block', re: /-----BEGIN (?:RSA |EC |DSA |OPENSSH |PGP )?PRIVATE KEY-----/ },
-  { id: 'aws-access-key', re: /\bAKIA[0-9A-Z]{16}\b/ },
-  { id: 'github-token', re: /\bgh[pousr]_[A-Za-z0-9]{36,}\b/ },
-  { id: 'github-fine-grained-token', re: /\bgithub_pat_[A-Za-z0-9_]{60,}\b/ },
-  { id: 'npm-token', re: /\bnpm_[A-Za-z0-9]{36}\b/ },
-  { id: 'slack-token', re: /\bxox[baprs]-[A-Za-z0-9-]{10,}\b/ },
-  { id: 'jwt', re: /\beyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/ },
-  {
-    id: 'credential-json-field',
-    re: /"(?:accessToken|refreshToken|access_token|refresh_token|claudeAiOauth)"\s*:\s*"[^"]{12,}"/,
-  },
-  // Generic personal paths. Conventional placeholder names used in tests and docs are allowed.
-  {
-    id: 'macos-personal-path',
-    re: new RegExp(`/Users/(?!${PLACEHOLDERS})[a-z][a-z0-9._-]+/`, 'i'),
-  },
-  {
-    id: 'windows-personal-path',
-    re: new RegExp(`[A-Za-z]:\\\\Users\\\\(?!${PLACEHOLDERS})[A-Za-z][\\w.-]+\\\\`, 'i'),
-  },
-  { id: 'linux-personal-path', re: new RegExp(`/home/(?!${PLACEHOLDERS})[a-z][a-z0-9._-]+/`, 'i') },
-  // "Trojan Source" (CVE-2021-42574): invisible bidirectional control characters must never appear in
-  // the repository; write them as \\u escapes in source code instead.
-  { id: 'bidi-control-character', re: /[\u200e\u200f\u202a-\u202e\u2066-\u2069]/ },
-  // Literal control characters (other than tab/newline/CR) do not belong in text files; use escapes.
-  // eslint-disable-next-line no-control-regex -- detecting control characters is the purpose of this rule
-  { id: 'control-character', re: /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/ },
-];
-
-// The real user running the scan: its user name and home folder must never be committed or shipped.
-const realUser = (() => {
-  try {
-    return userInfo().username;
-  } catch {
-    return '';
-  }
-})();
-if (realUser && realUser.length >= 3 && !new RegExp(`^${PLACEHOLDERS}$`, 'i').test(realUser)) {
-  const escaped = realUser.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  RULES.push({
-    id: 'current-user-path',
-    re: new RegExp(`[/\\\\](?:Users|home)[/\\\\]${escaped}(?:[/\\\\]|$)`, 'i'),
-  });
-}
-const realHome = homedir();
-if (realHome && realHome.length > 3) {
-  RULES.push({
-    id: 'current-home-dir',
-    re: new RegExp(realHome.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i'),
-  });
-}
+// The rule table (shared with scripts/verify-vsix.mjs). It includes the user running the scan: that
+// user's name and home folder must never be committed or shipped.
+const RULES = createSecretRules();
+const RULES_FILE = 'scripts/lib/secret-rules.mjs';
 
 const SKIP_DIRS = new Set([
   'node_modules',
@@ -79,7 +24,7 @@ const SKIP_DIRS = new Set([
   '.vscode-test',
   '.qodo',
 ]);
-const SKIP_EXT = /\.(png|jpe?g|gif|ico|webp|vsix|zip|gz|woff2?|ttf|lock)$/i;
+const SKIP_EXT = BINARY_FILE_PATTERN;
 const SKIP_FILES = new Set(['package-lock.json']);
 
 function walk(dir, base, out) {
@@ -110,7 +55,7 @@ const findings = [];
 for (const rel of files) {
   const name = rel.split(/[\\/]/).pop() ?? rel;
   if (SKIP_EXT.test(rel) || SKIP_FILES.has(name)) continue;
-  if (rel === 'scripts/secret-scan.mjs') continue; // contains the rule patterns themselves
+  if (rel.replace(/\\/g, '/') === RULES_FILE) continue; // contains the rule patterns themselves
   let text;
   try {
     const full = join(root, rel);
@@ -119,13 +64,7 @@ for (const rel of files) {
   } catch {
     continue;
   }
-  const lines = text.split(/\r?\n/);
-  lines.forEach((line, i) => {
-    if (line.includes('secret-scan:allow')) return;
-    for (const rule of RULES) {
-      if (rule.re.test(line)) findings.push({ file: rel, line: i + 1, rule: rule.id });
-    }
-  });
+  for (const finding of scanText(text, RULES)) findings.push({ file: rel, ...finding });
 }
 
 if (findings.length) {

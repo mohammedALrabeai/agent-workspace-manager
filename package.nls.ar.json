@@ -24,7 +24,7 @@
   "command.useDefaultAccount.title": "استخدام الحساب الافتراضي",
   "command.openClaudeTerminal.title": "فتح Claude Code في الطرفية",
   "command.openShellTerminal.title": "فتح طرفية بحساب محدد…",
-  "command.panel.applyAccount.title": "استخدام هذا الحساب في لوحة Claude Code (لكامل الملف الشخصي)…",
+  "command.panel.applyAccount.title": "استخدام هذا الحساب في لوحة Claude Code (لكامل ملف التعريف)…",
   "command.panel.reset.title": "استعادة الحساب السابق للوحة Claude Code…",
   "command.workspaces.assign.title": "تعيين حساب لمساحة العمل هذه…",
   "command.workspaces.unassign.title": "إزالة تعيين الحساب من مساحة العمل هذه",

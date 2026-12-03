@@ -4,12 +4,14 @@ Version 1.0 · 2026-12-02 · Normative. Evidence: CLAUDE_CODE_INTEGRATION.md §2
 §1, §4.1–§4.2, §7; ADR-0006, ADR-0009, ADR-0010, ADR-0012.
 
 ## 1. Isolation unit
+
 An account = one Claude Code configuration folder. Claude Code isolates, per folder: sign-in (macOS Keychain
 item keyed by the folder string; `.credentials.json` elsewhere), `.claude.json`, settings, transcripts,
 prompt history, retention and auto memory. The extension adds nothing to the folder and never reads
 credential files.
 
 ## 2. Rules
+
 - **R1 Default account** = variable removed from the environment. Never `~/.claude`, never `''` (an empty
   value mixes cwd-relative files with the default sign-in).
 - **R2 Exact strings.** A custom account's `CLAUDE_CONFIG_DIR` value is stored once and passed verbatim.
@@ -35,6 +37,7 @@ credential files.
 - **R10 Removal** from the manager leaves folder, sessions and sign-in untouched.
 
 ## 3. Known gaps (documented to users)
+
 Default-folder `CLAUDE.md`/rules may still load in other accounts; some Claude Code features write to
 `~/.claude`; Claude Desktop shares the default account; concurrent use of one account in several places can
 cause token-refresh races (COMPATIBILITY_LIMITATIONS.md §7).

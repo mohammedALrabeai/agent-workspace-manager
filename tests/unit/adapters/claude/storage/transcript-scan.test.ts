@@ -444,9 +444,9 @@ describe('hybrid organizations', () => {
       .hybridOrganization({})
       .record({ type: 'hybrid-organization', organizationUuid: 'x'.repeat(101) });
     expect(metadataOf(whole(builder))).not.toHaveProperty('hybridOrganizationUuids');
-    expect(metadataOf(whole(new TranscriptBuilder({ sessionId: ID }).user('p')))).not.toHaveProperty(
-      'hybridOrganizationUuids',
-    );
+    expect(
+      metadataOf(whole(new TranscriptBuilder({ sessionId: ID }).user('p'))),
+    ).not.toHaveProperty('hybridOrganizationUuids');
   });
 
   it('caps the organizations of each window and of the union', () => {

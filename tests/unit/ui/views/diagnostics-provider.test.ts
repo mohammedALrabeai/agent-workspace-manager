@@ -96,7 +96,12 @@ describe('DiagnosticsProvider', () => {
         check({
           id: 'cli.version-support',
           severity: 'error',
-          params: { version: '2.1.221', status: 'too-old', minimum: '2.1.317', maxTested: '2.1.334' },
+          params: {
+            version: '2.1.221',
+            status: 'too-old',
+            minimum: '2.1.317',
+            maxTested: '2.1.334',
+          },
           errorCode: 'AWM-CMP-002',
           recovery: 'installClaude',
         }),

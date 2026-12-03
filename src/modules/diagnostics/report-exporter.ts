@@ -207,7 +207,10 @@ export class MarkdownJsonReportExporter implements ReportExporter {
     return lines.join('\n');
   }
 
-  toJson(report: DiagnosticReport, options: Pick<ReportExportOptions, 'redact' | 'secrets'>): string {
+  toJson(
+    report: DiagnosticReport,
+    options: Pick<ReportExportOptions, 'redact' | 'secrets'>,
+  ): string {
     const redact = options.redact !== false;
     const prepared = redact ? redactReport(report, this.redactor(true, options.secrets)) : report;
     const document = {

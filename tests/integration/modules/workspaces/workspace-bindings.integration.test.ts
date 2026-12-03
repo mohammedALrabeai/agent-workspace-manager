@@ -312,7 +312,7 @@ describe('moved and renamed workspaces', () => {
     const x = await service.assign(folder(at('x')), CLIENT_A);
     await service.assign(folder(at('y')), CLIENT_B);
     await expect(service.relink(x.id, folder(at('y')))).rejects.toMatchObject({
-      code: 'AWM-VAL-001',
+      code: 'AWM-CFG-010',
       details: { reason: 'already-bound' },
     });
   });

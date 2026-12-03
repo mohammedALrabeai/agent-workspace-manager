@@ -12,6 +12,7 @@ import type { AccountView } from '../../modules/accounts/types';
 import type { EffectivePolicy, RetentionInfo } from '../../modules/history/types';
 import {
   LEGAL_NOTICE,
+  automaticBackupTitle,
   colorName,
   common,
   documentMessages as m,
@@ -247,7 +248,7 @@ export function backupVerificationMarkdown(
         m.verificationChanged(),
       ],
       rows.map(({ summary, result }) => [
-        code(summary.description),
+        automaticBackupTitle(summary.operation) ?? code(summary.description),
         when(summary.createdAt, env),
         backupResult(result),
         String(result.missing.length),

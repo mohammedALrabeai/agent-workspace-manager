@@ -84,13 +84,11 @@ describe('version-specific shapes', () => {
   });
 
   it('keeps placeholder owner ids of non-claude.ai sign-ins as reported', async () => {
-    const builder = new TranscriptBuilder({ sessionId: ID })
-      .user('p')
-      .sessionOwner({
-        accountUuid: 'ANTHROPIC_PROFILE',
-        organizationUuid: testUuid(6, '66666666'),
-        via: 'console',
-      });
+    const builder = new TranscriptBuilder({ sessionId: ID }).user('p').sessionOwner({
+      accountUuid: 'ANTHROPIC_PROFILE',
+      organizationUuid: testUuid(6, '66666666'),
+      via: 'console',
+    });
     expect((await read(builder)).owner).toEqual({
       accountUuid: 'ANTHROPIC_PROFILE',
       organizationUuid: testUuid(6, '66666666'),

@@ -2,7 +2,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { COMMANDS } from '../../../../src/shared/ids';
 import { descriptionProblem, isRestorableSetting } from '../../../../src/ui/commands/backup';
 import { AwmError } from '../../../../src/core/errors';
-import { fake, window as fakeWindow, workspace as fakeWorkspace } from '../../../support/vscode-fake';
+import {
+  fake,
+  window as fakeWindow,
+  workspace as fakeWorkspace,
+} from '../../../support/vscode-fake';
 import {
   BACKUP_1,
   DATA_ROOT,
@@ -305,6 +309,34 @@ describe('backup.verify and folder', () => {
     expect(content).toContain('# Backup Verification');
     expect(content).toMatch(/\| `Before cleanup` \| .+ \| intact \| 0 \| 0 \|/);
     expect(content).toMatch(/\| `Second` \| .+ \| damaged \| 1 \| 2 \|/);
+  });
+
+  it('shows a localized title for automatic backups in the picker and in the verification document', async () => {
+    h.services.backup.summaries = [
+      backupSummary({
+        kind: 'automatic',
+        operation: 'settings.apply',
+        description: "Claude Code panel account set to 'Client A'",
+      }),
+    ];
+    const quickPick = vi.spyOn(fakeWindow, 'showQuickPick');
+    await h.run(COMMANDS.backupRestore);
+    const [item] = quickPick.mock.calls[0]?.[0] as Array<{ label: string; description: string }>;
+    expect(item?.label).toBe('Before changing the Claude Code panel account');
+    expect(item?.description).toMatch(/ · automatic$/);
+
+    h.services.backup.verify.mockResolvedValueOnce({
+      id: BACKUP_1,
+      ok: true,
+      missing: [],
+      mismatched: [],
+      manifestValid: true,
+    });
+    const documents = vi.spyOn(fakeWorkspace, 'openTextDocument');
+    await h.run(COMMANDS.backupVerify);
+    const content = (documents.mock.calls[0]?.[0] as { content: string }).content;
+    expect(content).toMatch(/\| Before changing the Claude Code panel account \| .+ \| intact \|/);
+    expect(content).not.toContain('Client A');
   });
 
   it('marks unreadable manifests and handles an empty list', async () => {

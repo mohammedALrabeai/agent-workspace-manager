@@ -6,12 +6,14 @@
   #99816, #100995, #111467), §8 V2–V4, §10.5–10.7; docs/research/LEGAL_COMPLIANCE.md §2.2
 
 ## Context
+
 `claude auth status --json` is the only official identity source. It writes files in the config dir and,
 before CLI 2.1.317, an interrupted run could spend the refresh token and sign the user out. Its JSON shape
 changes between versions (`configDirectory` ≥ 2.1.268, `loginExpiresAt` ≥ 2.1.318) and can carry trailing
 ANSI sequences. Exit code 1 means "not logged in". Background polling is a compliance grey zone.
 
 ## Decision
+
 - Verification runs only on explicit user actions (Verify, Switch, after Login, Diagnostics) and, if the
   user enables `agentWorkspaceManager.verification.verifyOnWindowOpen`, once per window opening. Never
   periodically.
@@ -29,4 +31,5 @@ ANSI sequences. Exit code 1 means "not logged in". Background polling is a compl
   own empty probe folder, never at a real account.
 
 ## Consequences
+
 - Users see "verified 3 h ago" style labels and a Verify action rather than silent background checks.

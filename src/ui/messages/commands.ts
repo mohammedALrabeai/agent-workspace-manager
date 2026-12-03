@@ -836,6 +836,26 @@ export function operationName(operation: string): string | undefined {
   }
 }
 
+/**
+ * Display title of a backup the extension made on its own, by its operation id. Modules store an English
+ * description in the manifest; the interface shows this localized title instead. Undefined for manual
+ * backups and unknown operations: their stored description (typed by the user) is shown as it is.
+ */
+export function automaticBackupTitle(operation: string): string | undefined {
+  switch (operation) {
+    case 'settings.baseline':
+      return vscode.l10n.t('Original Claude Code panel settings (before the first change)');
+    case 'settings.apply':
+      return vscode.l10n.t('Before changing the Claude Code panel account');
+    case 'settings.restore':
+      return vscode.l10n.t('Before restoring the previous Claude Code panel account');
+    case 'session.import':
+      return vscode.l10n.t('Before importing a conversation from another account');
+    default:
+      return undefined;
+  }
+}
+
 // ------------------------------------------------------------------------------------------------
 // Diagnostics
 // ------------------------------------------------------------------------------------------------

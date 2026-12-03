@@ -14,6 +14,9 @@ const e2e = process.argv.includes('--e2e');
 // VS Code 1.94 ships Electron 30 / Node 20, the minimum runtime we must support.
 const TARGET = 'node20';
 
+// NFR-PERF-03: upper bound of the minified production bundle (zero runtime dependencies).
+const BUNDLE_BUDGET_BYTES = 600 * 1024;
+
 /** @param {string} dir */
 function listTests(dir) {
   const out = [];
@@ -70,5 +73,11 @@ if (watch) {
     console.log(
       `[build] ${production ? 'production' : 'development'} bundle: ${(bytes / 1024).toFixed(1)} KiB`,
     );
+    if (production && bytes > BUNDLE_BUDGET_BYTES) {
+      console.error(
+        `[build] the production bundle exceeds its budget of ${BUNDLE_BUDGET_BYTES / 1024} KiB (NFR-PERF-03)`,
+      );
+      process.exit(1);
+    }
   }
 }

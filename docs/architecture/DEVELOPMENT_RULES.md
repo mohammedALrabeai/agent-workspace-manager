@@ -4,6 +4,7 @@ The binding rules for humans and coding agents are in `AGENTS.md` (loaded by `CL
 the review checklist used before merging.
 
 ## Review checklist
+
 - [ ] Layering respected (`vscode` only in `extension.ts`, `ui/**`, `adapters/vscode/**`).
 - [ ] No shell, no `exec`, no raw `rm` outside the fs safe helpers (ESLint clean).
 - [ ] Every new failure path throws `AwmError` with a fitting code; no raw messages to users.
@@ -16,5 +17,6 @@ the review checklist used before merging.
 - [ ] Docs: PROJECT_STATE, TASK_REGISTRY, TEST_REPORT, KNOWN_ISSUES, CHANGELOG, ADRs updated.
 
 ## Commit conventions
+
 Conventional commit prefixes (`feat`, `fix`, `docs`, `test`, `chore`, `refactor`, `security`). Commits by
 coding agents end with the attribution line required by the environment.

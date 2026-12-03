@@ -56,5 +56,8 @@ export interface ReportExportOptions {
 
 export interface ReportExporter {
   toMarkdown(report: DiagnosticReport, options: ReportExportOptions): string;
-  toJson(report: DiagnosticReport, options: Pick<ReportExportOptions, 'redact' | 'secrets'>): string;
+  toJson(
+    report: DiagnosticReport,
+    options: Pick<ReportExportOptions, 'redact' | 'secrets'>,
+  ): string;
 }

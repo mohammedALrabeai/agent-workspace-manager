@@ -8,4 +8,4 @@ Labels you will see:
 - **Verified** — Claude Code confirmed the expected account recently.
 - **Verification required** — the last check is older than your configured limit.
 - **Mismatch** — the folder is signed in to a different account than expected.
-- **Signed out** — sign in again with *Sign In with Claude Code (Terminal)*.
+- **Signed out** — sign in again with _Sign In with Claude Code (Terminal)_.

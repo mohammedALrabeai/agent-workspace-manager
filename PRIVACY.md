@@ -9,9 +9,9 @@ sponsored by or endorsed by Anthropic, PBC or Microsoft Corporation.
 ## Data & privacy
 
 1. **When data is accessed or transmitted.** AWM transmits no data to Intshar Marketing Agency or to any
-   third party, neither when you act nor in the background. When *you* start or resume a session, AWM launches
+   third party, neither when you act nor in the background. When _you_ start or resume a session, AWM launches
    Claude Code (installed by you). Claude Code then sends your prompts, code and conversation context to
-   Anthropic, or to the cloud provider you configured, under *your* account and *that* provider's terms.
+   Anthropic, or to the cloud provider you configured, under _your_ account and _that_ provider's terms.
 2. **Categories and scope.** AWM reads, only on your device: the Claude Code account folders you register
    (names and paths); Claude Code session files in those folders — at most the first and last 64 KiB of each
    transcript — to list and resume conversations; the output of `claude --version` and, when you ask for a
@@ -25,15 +25,15 @@ sponsored by or endorsed by Anthropic, PBC or Microsoft Corporation.
    into another account, AWM copies that conversation into the target account's Claude Code folder.
 4. **Use, storage, retention, sharing.** This information is used only to provide AWM's features. It is
    stored locally and kept until you remove it. Uninstalling AWM does **not** delete it (to avoid silent data
-   loss); you can delete `~/.agent-workspace-manager/` yourself and run *Restore Original VS Code Settings*
+   loss); you can delete `~/.agent-workspace-manager/` yourself and run _Restore Original VS Code Settings_
    before uninstalling. Nothing is shared.
 5. **Where it goes.** It stays on your device. AWM's settings are machine-scoped and AWM registers nothing
    for Settings Sync.
 6. **Anonymization.** Not applicable: AWM sends no data off your device.
-7. **Diagnostic reports.** Reports are created only when you run *Export Diagnostic Report*; e-mail
+7. **Diagnostic reports.** Reports are created only when you run _Export Diagnostic Report_; e-mail
    addresses, user names and home paths are redacted by default and you review the report before saving or
    sharing it.
-8. **Questions.** Support contact: *pending owner decision* (see `docs/progress/PROJECT_STATE.md`).
+8. **Questions.** Support contact: _pending owner decision_ (see `docs/progress/PROJECT_STATE.md`).
 
 ## Cross-account conversations
 

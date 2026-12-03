@@ -47,7 +47,11 @@ export class Uri {
     return Uri.file([base.fsPath, ...parts].join('/'));
   }
   with(change: { scheme?: string; path?: string }): Uri {
-    return new Uri(change.scheme ?? this.scheme, change.path ?? this.fsPath, change.path ?? this.path);
+    return new Uri(
+      change.scheme ?? this.scheme,
+      change.path ?? this.fsPath,
+      change.path ?? this.path,
+    );
   }
   toString(): string {
     return `${this.scheme}://${this.path}`;
@@ -119,6 +123,12 @@ export enum ProgressLocation {
   Window = 10,
   Notification = 15,
 }
+export enum ExtensionMode {
+  Production = 1,
+  Development = 2,
+  Test = 3,
+}
+
 export enum UIKind {
   Desktop = 1,
   Web = 2,
@@ -201,7 +211,12 @@ class EnvCollection {
     this.map.clear();
     this.options.clear();
   }
-  forEach(cb: (variable: string, mutator: { value: string; type: EnvironmentVariableMutatorType }) => void): void {
+  forEach(
+    cb: (
+      variable: string,
+      mutator: { value: string; type: EnvironmentVariableMutatorType },
+    ) => void,
+  ): void {
     this.map.forEach((m, v) => cb(v, m));
   }
   getScoped(_scope: unknown): EnvCollection {
@@ -332,7 +347,12 @@ function freshState() {
     settings: new Map<string, ScopedSetting>(),
     /** Per-folder settings: folder fsPath -> full key -> workspaceFolderValue (see fake.setFolderSetting). */
     folderSettings: new Map<string, Map<string, unknown>>(),
-    settingWrites: [] as Array<{ key: string; value: unknown; target: ConfigurationTarget; folder?: string }>,
+    settingWrites: [] as Array<{
+      key: string;
+      value: unknown;
+      target: ConfigurationTarget;
+      folder?: string;
+    }>,
     failSettingWrites: false,
     workspaceFolders: undefined as Array<{ uri: Uri; name: string; index: number }> | undefined,
     workspaceFile: undefined as Uri | undefined,
@@ -346,7 +366,12 @@ function freshState() {
     outputChannels: [] as FakeOutputChannelRecord[],
     commands: new Map<string, (...args: unknown[]) => unknown>(),
     executedCommands: [] as Array<{ command: string; args: unknown[] }>,
-    messages: [] as Array<{ level: 'info' | 'warning' | 'error'; message: string; items: string[]; modal: boolean }>,
+    messages: [] as Array<{
+      level: 'info' | 'warning' | 'error';
+      message: string;
+      items: string[];
+      modal: boolean;
+    }>,
     /** Queue of answers for show*Message, showQuickPick, showInputBox (FIFO). `undefined` = dismissed. */
     answers: [] as unknown[],
     terminals: [] as FakeTerminal[],
@@ -425,10 +450,15 @@ export const fake = {
   },
   fireConfigurationChange(affected: string[]): void {
     onDidChangeConfigurationEmitter.fire({
-      affectsConfiguration: (section: string) => affected.some((a) => a === section || a.startsWith(`${section}.`)),
+      affectsConfiguration: (section: string) =>
+        affected.some((a) => a === section || a.startsWith(`${section}.`)),
     });
   },
-  closeTerminal(terminal: FakeTerminal, code: number | undefined, reason = TerminalExitReason.Process): void {
+  closeTerminal(
+    terminal: FakeTerminal,
+    code: number | undefined,
+    reason = TerminalExitReason.Process,
+  ): void {
     terminal.exitStatus = { code, reason };
     onDidCloseTerminalEmitter.fire(terminal);
   },
@@ -438,7 +468,9 @@ function nextAnswer(): unknown {
   return fake.state.answers.length ? fake.state.answers.shift() : undefined;
 }
 
-const onDidChangeConfigurationEmitter = new EventEmitter<{ affectsConfiguration(section: string): boolean }>();
+const onDidChangeConfigurationEmitter = new EventEmitter<{
+  affectsConfiguration(section: string): boolean;
+}>();
 const onDidGrantWorkspaceTrustEmitter = new EventEmitter<void>();
 const onDidChangeWorkspaceFoldersEmitter = new EventEmitter<unknown>();
 const onDidCloseTerminalEmitter = new EventEmitter<FakeTerminal>();
@@ -480,7 +512,11 @@ function configuration(section?: string, scope?: unknown) {
     get<T>(key: string, defaultValue?: T): T | undefined {
       const s = fake.state.settings.get(full(key));
       const v =
-        folderValue(key) ?? s?.workspaceFolderValue ?? s?.workspaceValue ?? s?.globalValue ?? s?.defaultValue;
+        folderValue(key) ??
+        s?.workspaceFolderValue ??
+        s?.workspaceValue ??
+        s?.globalValue ??
+        s?.defaultValue;
       return (v === undefined ? defaultValue : v) as T | undefined;
     },
     has(key: string): boolean {
@@ -496,10 +532,18 @@ function configuration(section?: string, scope?: unknown) {
         workspaceFolderValue: (folderValue(key) ?? s?.workspaceFolderValue) as T | undefined,
       };
     },
-    async update(key: string, value: unknown, target: ConfigurationTarget | boolean = ConfigurationTarget.Workspace) {
+    async update(
+      key: string,
+      value: unknown,
+      target: ConfigurationTarget | boolean = ConfigurationTarget.Workspace,
+    ) {
       if (fake.state.failSettingWrites) throw new Error('Unable to write settings (fake failure)');
       const t =
-        target === true ? ConfigurationTarget.Global : target === false ? ConfigurationTarget.Workspace : target;
+        target === true
+          ? ConfigurationTarget.Global
+          : target === false
+            ? ConfigurationTarget.Workspace
+            : target;
       if (t === ConfigurationTarget.WorkspaceFolder && folder !== undefined) {
         fake.setFolderSetting(folder, full(key), value);
         fake.state.settingWrites.push({ key: full(key), value, target: t, folder });
@@ -540,15 +584,20 @@ export const workspace = {
 };
 
 function pushMessage(level: 'info' | 'warning' | 'error', message: string, rest: unknown[]) {
-  const options = rest[0] && typeof rest[0] === 'object' && !Array.isArray(rest[0]) ? (rest[0] as { modal?: boolean }) : undefined;
+  const options =
+    rest[0] && typeof rest[0] === 'object' && !Array.isArray(rest[0])
+      ? (rest[0] as { modal?: boolean })
+      : undefined;
   const items = rest.filter((r): r is string => typeof r === 'string');
   fake.state.messages.push({ level, message, items, modal: Boolean(options?.modal) });
   return Promise.resolve(nextAnswer());
 }
 
 export const window = {
-  showInformationMessage: (message: string, ...rest: unknown[]) => pushMessage('info', message, rest),
-  showWarningMessage: (message: string, ...rest: unknown[]) => pushMessage('warning', message, rest),
+  showInformationMessage: (message: string, ...rest: unknown[]) =>
+    pushMessage('info', message, rest),
+  showWarningMessage: (message: string, ...rest: unknown[]) =>
+    pushMessage('warning', message, rest),
   showErrorMessage: (message: string, ...rest: unknown[]) => pushMessage('error', message, rest),
   showQuickPick: (_items: unknown, _options?: unknown) => Promise.resolve(nextAnswer()),
   createQuickPick<T = unknown>(): FakeQuickPick<T> {
@@ -565,7 +614,8 @@ export const window = {
   createOutputChannel(name: string, options?: unknown) {
     const record: FakeOutputChannelRecord = { name, options, shown: [], disposed: false };
     fake.state.outputChannels.push(record);
-    const append = (level: string) => (line: string) => fake.state.outputLines.push(`${level} ${line}`);
+    const append = (level: string) => (line: string) =>
+      fake.state.outputLines.push(`${level} ${line}`);
     return {
       name,
       trace: append('trace'),
@@ -644,8 +694,14 @@ export const window = {
     return fake.state.terminals.filter((t) => !t.disposed);
   },
   onDidCloseTerminal: onDidCloseTerminalEmitter.event,
-  async withProgress<R>(_options: unknown, task: (progress: { report(v: unknown): void }, token: unknown) => Promise<R>) {
-    return task({ report: () => undefined }, { isCancellationRequested: false, onCancellationRequested: () => new Disposable() });
+  async withProgress<R>(
+    _options: unknown,
+    task: (progress: { report(v: unknown): void }, token: unknown) => Promise<R>,
+  ) {
+    return task(
+      { report: () => undefined },
+      { isCancellationRequested: false, onCancellationRequested: () => new Disposable() },
+    );
   },
 };
 
@@ -709,7 +765,10 @@ export const extensions = {
 };
 
 /** Minimal ExtensionContext factory for tests. */
-export function createFakeExtensionContext(storageDir: string) {
+export function createFakeExtensionContext(
+  storageDir: string,
+  extensionMode: ExtensionMode = ExtensionMode.Test,
+) {
   const globalStore = new Map<string, unknown>();
   const workspaceStore = new Map<string, unknown>();
   const memento = (store: Map<string, unknown>) => ({
@@ -730,6 +789,7 @@ export function createFakeExtensionContext(storageDir: string) {
     logUri: Uri.file(`${storageDir}/logs`),
     extensionUri: Uri.file(storageDir),
     extensionPath: storageDir,
+    extensionMode,
     environmentVariableCollection: fake.state.envCollection,
     extension: { id: 'intshar.agent-workspace-manager', packageJSON: { version: '0.1.0' } },
     asAbsolutePath: (rel: string) => `${storageDir}/${rel}`,

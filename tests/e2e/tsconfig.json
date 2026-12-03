@@ -1,0 +1,10 @@
+{
+  // End-to-end tests run inside the VS Code extension host with Mocha (@vscode/test-cli), not vitest:
+  // they are type-checked here (Mocha globals) and bundled by `node scripts/build.mjs --e2e`.
+  "extends": "../../tsconfig.json",
+  "compilerOptions": {
+    "types": ["node", "vscode", "mocha"]
+  },
+  "include": ["./**/*.ts"],
+  "exclude": []
+}

@@ -105,7 +105,9 @@ describe('diagnostics.export', () => {
             identity: { email: 'b@example.org', orgName: 'Beta' },
           },
         }),
-        { lastVerification: { at: NOW, outcome: 'mismatch', identity: { email: 'c@example.net' } } },
+        {
+          lastVerification: { at: NOW, outcome: 'mismatch', identity: { email: 'c@example.net' } },
+        },
       ),
     ];
     h.views.diagnostics = report();

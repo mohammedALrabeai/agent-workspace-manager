@@ -369,10 +369,7 @@ describe('SessionsProvider sessions', () => {
     expect(markdown(noCwd!)).not.toContain('Folder');
     expect(markdown(noCwd!)).not.toContain('organization');
     expect(markdown(blankOrg!)).not.toContain('organization');
-    expect(children.map((node) => item(node).contextValue)).toEqual([
-      'awm.session',
-      'awm.session',
-    ]);
+    expect(children.map((node) => item(node).contextValue)).toEqual(['awm.session', 'awm.session']);
   });
 
   it('flags unhealthy sessions in text, icon and menus', async () => {
@@ -511,9 +508,9 @@ describe('session helpers', () => {
     expect(
       organizationSuffix(withOwner(summary, { restricted: [], organizationUuid: 'AB-C-D9' })),
     ).toBe('bcd9');
-    expect(
-      organizationSuffix(withOwner(summary, { restricted: [], organizationUuid: 'x1' })),
-    ).toBe('x1');
+    expect(organizationSuffix(withOwner(summary, { restricted: [], organizationUuid: 'x1' }))).toBe(
+      'x1',
+    );
     expect(
       organizationSuffix(withOwner(summary, { restricted: [], organizationUuid: '-.-' })),
     ).toBeUndefined();

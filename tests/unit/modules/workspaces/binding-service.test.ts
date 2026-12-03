@@ -677,7 +677,7 @@ describe('unassign / changeAccount', () => {
     const record = await h.service.assign(folderDescriptor(makeFolder('app')), ACCOUNT_A);
     expect((await rejection(h.service.changeAccount(record.id, 'nope'))).code).toBe('AWM-CFG-006');
     const missing = await rejection(h.service.changeAccount('missing', ACCOUNT_B));
-    expect(missing.code).toBe('AWM-VAL-001');
+    expect(missing.code).toBe('AWM-CFG-009');
     expect(missing.details).toMatchObject({ field: 'bindingId', reason: 'not-found' });
   });
 });
@@ -721,7 +721,7 @@ describe('relink', () => {
     await h.service.assign(folderDescriptor(b), ACCOUNT_B);
     const before = await h.registry.read();
     const error = await rejection(h.service.relink(a.id, folderDescriptor(b)));
-    expect(error.code).toBe('AWM-VAL-001');
+    expect(error.code).toBe('AWM-CFG-010');
     expect(error.details).toMatchObject({ field: 'workspace', reason: 'already-bound' });
     expect(await h.registry.read()).toBe(before);
   });

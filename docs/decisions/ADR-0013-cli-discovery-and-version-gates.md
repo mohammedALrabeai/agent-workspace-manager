@@ -6,12 +6,14 @@
   docs/research/SESSION_STORAGE_RESEARCH.md §6.5; local probe (PATH CLI 2.1.221, bundled 2.1.334)
 
 ## Context
+
 Several Claude binaries can coexist (PATH CLI, native installer, Homebrew, npm, the official extension's
 bundled binary). On this development machine the PATH CLI (2.1.221) is far older than the bundled binary
 (2.1.334); different versions write different records into the same account folder and have different
 resume capabilities and safety fixes.
 
 ## Decision
+
 - Discovery order: user setting `agentWorkspaceManager.claude.executablePath` (machine scope) → `PATH`
   (absolute entries only) → native installer location → Homebrew → npm global → the official extension's
   bundled binary (labelled "version follows the Claude Code extension"). Every candidate is validated
@@ -27,5 +29,6 @@ resume capabilities and safety fixes.
   fixed-token arguments.
 
 ## Consequences
+
 - Each release documents the Claude Code CLI/extension versions it was checked against
   (COMPATIBILITY_MATRIX.md).

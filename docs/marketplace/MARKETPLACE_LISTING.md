@@ -1,0 +1,111 @@
+# Marketplace listing — Agent Workspace Manager
+
+Prepared for the owner's review. **Nothing here has been published.** Publishing needs the owner's explicit
+approval (see `PUBLISHING_CHECKLIST.md`).
+
+## Identity
+
+| Field                   | Value                                                                                                                              | Status                                                                                                                       |
+| ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| Extension ID            | `intshar.agent-workspace-manager`                                                                                                  | Fixed                                                                                                                        |
+| Publisher               | `intshar` (Intshar Marketing Agency)                                                                                               | Publisher account must be created/verified by the owner                                                                      |
+| Display name            | Agent Workspace Manager                                                                                                            | Fixed                                                                                                                        |
+| Tagline                 | Multiple accounts. Seamless workflows.                                                                                             | Fixed                                                                                                                        |
+| Version                 | `1.0.0` for the first public release (development builds are `0.1.0`; release candidates are VSIX files named `…-1.0.0-rc.N.vsix`) | The Marketplace accepts only `major.minor.patch` versions, so a release candidate cannot be published under an `-rc` version |
+| Pricing                 | Free                                                                                                                               | Fixed                                                                                                                        |
+| Licence                 | MIT                                                                                                                                | **Owner approval pending**                                                                                                   |
+| Categories              | AI, Other                                                                                                                          | Fixed                                                                                                                        |
+| Engine                  | VS Code `^1.94.0`                                                                                                                  | Fixed                                                                                                                        |
+| Repository / issues URL | `https://github.com/intshar/agent-workspace-manager`                                                                               | **Placeholder — owner must confirm the real URL**                                                                            |
+| Home page               | `https://intshar.sa`                                                                                                               | Owner to confirm                                                                                                             |
+
+## Short description (manifest `description`, 200 characters max. recommended)
+
+> Manage multiple coding accounts, assign accounts to workspaces, and preserve local conversation history
+> through secure authentication isolation and intuitive workspace management.
+
+Arabic (`package.nls.ar.json`) is shown to users whose VS Code display language is Arabic.
+
+## Keywords (manifest `keywords`)
+
+`claude code`, `accounts`, `multi-account`, `workspace`, `profiles`, `sessions`, `history`
+
+The Marketplace allows at most 30 keywords; the project rule is 20 or fewer. "Claude Code" is used only
+descriptively (the product the extension works with), never in the extension's name, icon or labels
+(ADR-0014).
+
+## Long description
+
+The Marketplace page shows `README.md`. It already contains, in this order: what the extension is, the
+non-affiliation notice in English and Arabic, features, getting started, commands, settings, **Data &
+privacy** (the six disclosure points), known limitations, security, and the legal notice.
+
+Before publishing, the README needs:
+
+1. **Real screenshots** of the product (see the plan below). The README currently has no images because
+   screenshots must show the real product, taken with authorized accounts.
+2. **A real repository URL**, because `vsce` rewrites the README's relative links (`PRIVACY.md`,
+   `SECURITY.md`, `docs/…`) into links to that repository. With the placeholder URL those links would be
+   broken on the Marketplace page.
+
+## Icon and banner
+
+| Asset                     | File                                           | Status                                                           |
+| ------------------------- | ---------------------------------------------- | ---------------------------------------------------------------- |
+| Product icon, 256×256 PNG | `resources/icons/icon.png` (source `icon.svg`) | Original mark in the Intshar palette; **owner approval pending** |
+| Activity Bar icon         | `resources/icons/activity-bar.svg`             | Monochrome, follows the theme                                    |
+| Gallery banner            | color `#040A36`, theme `dark`                  | Proposed                                                         |
+
+The icon does not use any Anthropic or Microsoft logo or trade dress. The agency logos in
+`resources/branding/` are not shipped in the extension; the owner may decide to use the Latin Intshar mark
+as the Marketplace icon instead.
+
+## Screenshot plan
+
+Take these in a clean VS Code profile with the default Dark Modern theme, at 1280×800, with **demo account
+names** ("Personal", "Client A", "Client B") and with the e-mail addresses hidden (the default: identity
+is not shown in the status bar tooltip). Never show a real client name, a real e-mail address or
+conversation content.
+
+| #   | Shot                                                | Shows                                                   |
+| --- | --------------------------------------------------- | ------------------------------------------------------- |
+| 1   | Agent Workspace view, Accounts expanded             | Three accounts with _verified_ states and colors        |
+| 2   | Status bar + Switch Account quick pick              | Per-window switching                                    |
+| 3   | Workspaces section                                  | A project assigned to an account                        |
+| 4   | Sessions section                                    | Conversations of the project grouped by account         |
+| 5   | Consent dialog "Continue this conversation under …" | That nothing moves without an explicit, informed choice |
+| 6   | Diagnostics section                                 | Installation, environment and settings checks           |
+| 7   | The same view in Arabic                             | Arabic interface                                        |
+
+An animated GIF is optional; keep it under 10 MB and under 20 seconds.
+
+## Questions and answers
+
+Use the repository's issue tracker for Q&A (`"qna"` can be set to the issues URL once the repository URL
+is final).
+
+## Support and contacts (owner to provide)
+
+| Purpose                        | Value       |
+| ------------------------------ | ----------- |
+| Support contact                | **Pending** |
+| Security contact (SECURITY.md) | **Pending** |
+| Privacy contact (PRIVACY.md)   | **Pending** |
+
+## Data disclosure summary (for the publisher form)
+
+- Collects personal data: **No.** Nothing leaves the user's device.
+- Telemetry: **None.**
+- Network access by the extension: **None.** Claude Code, which the user installs separately, communicates
+  with Anthropic under the user's own account.
+- Local data: account labels and folder paths, workspace assignments, sharing choices, backups and
+  journals in `~/.agent-workspace-manager/`.
+
+## Legal notices that must stay on the page
+
+- Not affiliated with, sponsored by, or endorsed by Anthropic, PBC or Microsoft Corporation (English and
+  Arabic).
+- Anthropic, Claude and Claude Code are trademarks of Anthropic, PBC. Microsoft, Visual Studio Code and
+  VS Code are trademarks of the Microsoft group of companies.
+- Use only accounts you are authorized to use; do not share accounts; the extension never switches
+  accounts automatically and must not be used to get around usage limits.

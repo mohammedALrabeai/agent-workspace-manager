@@ -18,7 +18,7 @@
  *     e. the getting-started walkthrough opens once per VS Code profile.
  *     A remote or web window runs in limited mode instead: views and commands exist, the window account
  *     is never initialized, and the limited-mode message is shown;
- *  5. returns the test API ({ services, views }) only when AWM_TEST_MODE=1.
+ *  5. returns the test API ({ services, views }) only in VS Code's test harness with AWM_TEST_MODE=1.
  * Activation never throws. deactivate() disposes everything and withdraws this window's presence.
  */
 import * as os from 'node:os';
@@ -47,7 +47,7 @@ export const WALKTHROUGH_SHOWN_KEY = 'awm.walkthroughShown';
 /** Environment variable that makes activate() return the test API (end-to-end tests only). */
 export const TEST_MODE_VARIABLE = 'AWM_TEST_MODE';
 
-/** Returned by activate() only when AWM_TEST_MODE=1. */
+/** Returned by activate() only in VS Code's test harness with AWM_TEST_MODE=1 (see isTestHarness). */
 export interface ExtensionTestApi {
   readonly services: AppServices;
   readonly views: ViewsApi;
@@ -160,7 +160,19 @@ async function start(
   } else {
     announceLimitedMode(support, logger);
   }
-  return process.env[TEST_MODE_VARIABLE] === '1' ? { services, views } : undefined;
+  return isTestHarness(context) ? { services, views } : undefined;
+}
+
+/**
+ * The test API is exposed only inside VS Code's own test harness (an extension-test run started with
+ * `--extensionTestsPath`) that also sets AWM_TEST_MODE=1. A normally installed extension never returns it,
+ * whatever the environment of the VS Code process contains, so other extensions cannot reach the
+ * services through `extensions.getExtension(...).exports` (THREAT_MODEL.md T19).
+ */
+function isTestHarness(context: vscode.ExtensionContext): boolean {
+  return (
+    context.extensionMode === vscode.ExtensionMode.Test && process.env[TEST_MODE_VARIABLE] === '1'
+  );
 }
 
 /** Steps 4a-4e of a local desktop window. */

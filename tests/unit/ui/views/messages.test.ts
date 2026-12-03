@@ -71,13 +71,17 @@ describe('describeCheck', () => {
 
   it('describes a check that failed as a whole with its error instead of a result', () => {
     expect(
-      msg.describeCheck(check('cli.found', 'error', { reason: 'diagnostic-check-timeout' }, 'AWM-PROC-002')),
+      msg.describeCheck(
+        check('cli.found', 'error', { reason: 'diagnostic-check-timeout' }, 'AWM-PROC-002'),
+      ),
     ).toEqual({
       title: 'Claude Code installation',
       detail: 'The check could not be completed. Claude Code did not answer in time.',
     });
     expect(
-      msg.describeCheck(check('account.directory', 'error', { ...ACCOUNT, errno: 'EIO' }, 'AWM-FS-002')),
+      msg.describeCheck(
+        check('account.directory', 'error', { ...ACCOUNT, errno: 'EIO' }, 'AWM-FS-002'),
+      ),
     ).toEqual({
       title: 'Account folder: Client A',
       detail: 'The check could not be completed. A file could not be read.',
@@ -107,7 +111,11 @@ describe('describeCheck', () => {
       'Version 2.1.340 is newer than 2.1.334, the newest version tested with this release. It is used, but it was not tested.',
     );
     expect(
-      detailOf('cli.version-support', 'error', { ...support, version: '2.1.221', status: 'too-old' }),
+      detailOf('cli.version-support', 'error', {
+        ...support,
+        version: '2.1.221',
+        status: 'too-old',
+      }),
     ).toBe(
       'Version 2.1.221 is older than 2.1.317, the oldest supported version. Update Claude Code to verify accounts safely.',
     );
@@ -176,7 +184,9 @@ describe('describeCheck', () => {
         setting: 'claudeCode.environmentVariables',
         problem: 'not-a-list',
       }),
-    ).toBe('claudeCode.environmentVariables is not a list of variables. The Claude Code extension ignores it.');
+    ).toBe(
+      'claudeCode.environmentVariables is not a list of variables. The Claude Code extension ignores it.',
+    );
     expect(detailOf('env.supported', 'info', { appName: 'Cursor', reason: 'fork-untested' })).toBe(
       'Cursor is based on VS Code but was not tested with this release. Most features should work.',
     );
@@ -191,7 +201,10 @@ describe('describeCheck', () => {
     });
     expect(
       msg.describeCheck(
-        check('env.credential-override', 'warning', { variable: 'ANTHROPIC_API_KEY', kind: 'credential' }),
+        check('env.credential-override', 'warning', {
+          variable: 'ANTHROPIC_API_KEY',
+          kind: 'credential',
+        }),
       ).title,
     ).toBe('Credentials from the environment: ANTHROPIC_API_KEY');
     expect(
@@ -233,7 +246,11 @@ describe('describeCheck', () => {
     expectDistinctTexts(outcomes);
     expect(outcomes[2]).toBe('Verified now: sign-in expired.');
     expect(
-      detailOf('account.last-verification', 'warning', { ...ACCOUNT, outcome: 'unauthenticated', ageMinutes: 125 }),
+      detailOf('account.last-verification', 'warning', {
+        ...ACCOUNT,
+        outcome: 'unauthenticated',
+        ageMinutes: 125,
+      }),
     ).toBe('Result of the last verification, 2 hours ago: signed out.');
     expect(
       detailOf('account.last-verification', 'info', {
@@ -263,7 +280,10 @@ describe('describeCheck', () => {
       detailOf('workspace.binding', 'error', { status: 'account-unavailable' }, 'AWM-CFG-007'),
       detailOf('workspace.binding', 'warning', { status: 'possibly-moved', candidates: 1 }),
       detailOf('workspace.binding', 'info', { status: 'not-bindable', reason: 'empty-window' }),
-      detailOf('workspace.binding', 'info', { status: 'not-bindable', reason: 'untitled-multi-root' }),
+      detailOf('workspace.binding', 'info', {
+        status: 'not-bindable',
+        reason: 'untitled-multi-root',
+      }),
       detailOf('workspace.binding', 'info', { status: 'not-bindable', reason: 'non-file' }),
     ].map((text) => text ?? '');
     expectDistinctTexts(texts);
@@ -286,16 +306,26 @@ describe('describeCheck', () => {
       'There are fewer than two accounts, so none can share a folder or a sign-in.',
     );
     expect(
-      detailOf('history.retention', 'warning', { ...ACCOUNT, assumedDefault: true, warning: 'short' }),
+      detailOf('history.retention', 'warning', {
+        ...ACCOUNT,
+        assumedDefault: true,
+        warning: 'short',
+      }),
     ).toBe(
       "Conversations are kept for 30 days, Claude Code's default. Claude Code deletes older conversations automatically.",
     );
-    expect(detailOf('history.retention', 'ok', { ...ACCOUNT, days: 120, assumedDefault: false })).toBe(
-      'Conversations are kept for 120 days.',
-    );
     expect(
-      detailOf('history.retention', 'info', { ...ACCOUNT, assumedDefault: true, warning: 'unreadable' }),
-    ).toBe("The retention setting could not be read, so Claude Code's default of 30 days is assumed.");
+      detailOf('history.retention', 'ok', { ...ACCOUNT, days: 120, assumedDefault: false }),
+    ).toBe('Conversations are kept for 120 days.');
+    expect(
+      detailOf('history.retention', 'info', {
+        ...ACCOUNT,
+        assumedDefault: true,
+        warning: 'unreadable',
+      }),
+    ).toBe(
+      "The retention setting could not be read, so Claude Code's default of 30 days is assumed.",
+    );
     const modes = ['isolated', 'per-project', 'global'].map(
       (mode) => detailOf('history.policy', 'info', { mode, accounts: 2 }) ?? '',
     );

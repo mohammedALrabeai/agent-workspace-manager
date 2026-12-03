@@ -23,7 +23,7 @@ import { JournalTransactionManager } from '../../../src/modules/recovery';
 import { DefaultWindowAccountService } from '../../../src/modules/switching';
 import { COMMANDS, VIEWS, WALKTHROUGH } from '../../../src/shared/ids';
 import { createTempDir, type TempDir } from '../../support/fakes';
-import { createFakeExtensionContext, fake, UIKind } from '../../support/vscode-fake';
+import { createFakeExtensionContext, ExtensionMode, fake, UIKind } from '../../support/vscode-fake';
 
 type FakeContext = ReturnType<typeof createFakeExtensionContext>;
 type MessageLevel = 'info' | 'warning' | 'error';
@@ -93,6 +93,14 @@ describe('activate', () => {
 
     vi.stubEnv(TEST_MODE_VARIABLE, undefined);
     expect(await run(newContext())).toBeUndefined();
+  });
+
+  it('never returns the test API outside the VS Code test harness, whatever the environment says', async () => {
+    for (const mode of [ExtensionMode.Production, ExtensionMode.Development]) {
+      const context = createFakeExtensionContext(join(home, '..', 'storage'), mode);
+      expect(await run(context)).toBeUndefined();
+      await deactivate();
+    }
   });
 
   it('registers the views, commands and status bar and starts no process', async () => {

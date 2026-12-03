@@ -5,14 +5,14 @@
 
 ## Status at a glance
 
-| Phase | Status | Notes |
-|---|---|---|
-| 00 Discovery & Validation | Research docs written; adversarial verification + feasibility synthesis in progress | `docs/research/*.md` (7 areas) |
-| 01 Project Foundation | Done | repo, toolchain, lint guardrails, CI/release workflows, ADRs, contracts |
-| 02 Core Infrastructure | In progress (Batch 1a) | fs, process, platform, registry/presence storage, backup + transactions |
-| 03–09 Modules | Contracts written; implementation = Batch 2 | accounts/auth, switching/panel, workspaces, sessions, history, diagnostics |
-| 10 UX | Manifest contract done (55 commands, 5 views, walkthrough, EN + AR NLS) | UI implementation = Batch 3 |
-| 11–16 | Not started | hardening, compatibility, QA, docs, RC, delivery |
+| Phase                     | Status                                                                              | Notes                                                                      |
+| ------------------------- | ----------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| 00 Discovery & Validation | Research docs written; adversarial verification + feasibility synthesis in progress | `docs/research/*.md` (7 areas)                                             |
+| 01 Project Foundation     | Done                                                                                | repo, toolchain, lint guardrails, CI/release workflows, ADRs, contracts    |
+| 02 Core Infrastructure    | In progress (Batch 1a)                                                              | fs, process, platform, registry/presence storage, backup + transactions    |
+| 03–09 Modules             | Contracts written; implementation = Batch 2                                         | accounts/auth, switching/panel, workspaces, sessions, history, diagnostics |
+| 10 UX                     | Manifest contract done (55 commands, 5 views, walkthrough, EN + AR NLS)             | UI implementation = Batch 3                                                |
+| 11–16                     | Not started                                                                         | hardening, compatibility, QA, docs, RC, delivery                           |
 
 ## Key decisions (see `docs/decisions/`)
 

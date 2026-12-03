@@ -1,13 +1,13 @@
 # VS Code Extension API: Capabilities, Testing and Publishing (Phase 00 Research)
 
-| | |
-|---|---|
-| Project | Agent Workspace Manager (`intshar.agent-workspace-manager`), Intshar Marketing Agency |
-| Phase | 00: Discovery & Technical Validation |
-| Area | VS Code extension API capabilities, testing and publishing rules |
-| Date | 2026-12-02 |
+|                               |                                                                                           |
+| ----------------------------- | ----------------------------------------------------------------------------------------- |
+| Project                       | Agent Workspace Manager (`intshar.agent-workspace-manager`), Intshar Marketing Agency     |
+| Phase                         | 00: Discovery & Technical Validation                                                      |
+| Area                          | VS Code extension API capabilities, testing and publishing rules                          |
+| Date                          | 2026-12-02                                                                                |
 | Engine floor under evaluation | `"engines": { "vscode": "^1.94.0" }` (same as the official Claude Code extension 2.1.334) |
-| Status | Research input for architecture and specifications. Not a decision record. |
+| Status                        | Research input for architecture and specifications. Not a decision record.                |
 
 ---
 
@@ -59,6 +59,7 @@ Each label also carries a confidence level: **High**, **Medium** or **Low**.
    - `TerminalOptions.shellIntegrationNonce` (1.104).
    - `TerminalState.shell` (1.99).
    - `QuickPickItem.tooltip` (still a proposed API).
+
 3. **Arabic depends on a language pack** **[VERIFIED · High]**
    - VS Code loads `package.nls.ar.json` and `l10n/bundle.l10n.ar.json` only when the display language resolves to `ar` through an **installed language pack**.
    - Microsoft ships no Arabic pack. A community pack exists (`Arabic-language.vscode-ar`, about 23.9k installs).
@@ -92,36 +93,41 @@ Each label also carries a confidence level: **High**, **Medium** or **Low**.
    - They isolate `user-data` and `extensions` under `.vscode-test/` and **always pass `--disable-workspace-trust`**.
    - On macOS and Linux, VS Code **imports the developer's login-shell environment into the test instance** unless `--force-disable-user-env` is passed. That is a real-account leakage risk for this project. **[VERIFIED (source code) · High; not executed end to end]**
 10. **Packaging and publishing**
-   - **vsce 4.1.1 rules** **[VERIFIED · High]** (E5, E6):
-     - README images must use HTTPS and may not be SVG, except approved badge hosts.
-     - The icon may not be SVG.
-     - `@types/vscode` may not be newer than `engines.vscode`.
-     - `.env` files and detected secrets are blocked.
-     - Use either `.vscodeignore` or the `files` field, not both.
-     - `pricing` must be `Free` or `Trial`.
-     - In non-interactive CI it continues past the `*`-activation and missing-repository warnings.
-   - **Authentication:** publish with **GitHub Actions Trusted Publishing** (`vsce publish --oidc`, vsce ≥ 4.0.0).
-   - **The global PAT retirement date is contested:**
-     - VS Code docs: retired 2026-12-01. **[VERIFIED]**
-     - Azure DevOps blog, update dated 10/23: postponed to **2027-01-27**. **[REPORTED]**
+
+- **vsce 4.1.1 rules** **[VERIFIED · High]** (E5, E6):
+  - README images must use HTTPS and may not be SVG, except approved badge hosts.
+  - The icon may not be SVG.
+  - `@types/vscode` may not be newer than `engines.vscode`.
+  - `.env` files and detected secrets are blocked.
+  - Use either `.vscodeignore` or the `files` field, not both.
+  - `pricing` must be `Free` or `Trial`.
+  - In non-interactive CI it continues past the `*`-activation and missing-repository warnings.
+- **Authentication:** publish with **GitHub Actions Trusted Publishing** (`vsce publish --oidc`, vsce ≥ 4.0.0).
+- **The global PAT retirement date is contested:**
+  - VS Code docs: retired 2026-12-01. **[VERIFIED]**
+  - Azure DevOps blog, update dated 10/23: postponed to **2027-01-27**. **[REPORTED]**
+
 11. **Categories** **[VERIFIED · High]**
-   - VS Code's own manifest list (1.94 and 1.148): `AI, Azure, Chat, Data Science, Debuggers, Extension Packs, Education, Formatters, Keymaps, Language Packs, Linters, Machine Learning, Notebooks, Programming Languages, SCM Providers, Snippets, Testing, Themes, Visualization, Other`.
-   - The manifest documentation page still lists an older subset.
-   - vsce does not validate categories. The Marketplace rejects more than 30 tags.
+
+- VS Code's own manifest list (1.94 and 1.148): `AI, Azure, Chat, Data Science, Debuggers, Extension Packs, Education, Formatters, Keymaps, Language Packs, Linters, Machine Learning, Notebooks, Programming Languages, SCM Providers, Snippets, Testing, Themes, Visualization, Other`.
+- The manifest documentation page still lists an older subset.
+- vsce does not validate categories. The Marketplace rejects more than 30 tags.
+
 12. **Forks** **[VERIFIED · High]**, with Open VSX **[REPORTED · High]**
-   - Cursor 3.7.12 reports `env.appName` = `Cursor` and `env.uriScheme` = `cursor`.
-   - It is built on VS Code 1.105.1, so `^1.94.0` installs.
-   - It uses its own gallery, backed by Open VSX.
+
+- Cursor 3.7.12 reports `env.appName` = `Cursor` and `env.uriScheme` = `cursor`.
+- It is built on VS Code 1.105.1, so `^1.94.0` installs.
+- It uses its own gallery, backed by Open VSX.
 
 ---
 
 ## 2. Runtime baseline and bundling
 
-| VS Code | Electron | Node | Chromium | NODE_MODULE_VERSION | Evidence |
-|---|---|---|---|---|---|
-| 1.94.0 | 30.5.1 | 20.16.0 | 124.0.6367.243 | 123 (N-API 9) | E2, plus `.npmrc` `target="30.5.1"` and `remote/.npmrc` `target="20.16.0"` at tag 1.94.0 ([.npmrc](https://github.com/microsoft/vscode/blob/1.94.0/.npmrc), [remote/.npmrc](https://github.com/microsoft/vscode/blob/1.94.0/remote/.npmrc)) |
-| 1.148.0 | 43.8.10 | 24.22.1 | 150.0.7871.250 | 148 (N-API 10) | E2 |
-| Cursor 3.7.12 | n/a | n/a | n/a | n/a | `vscodeVersion: 1.105.1` in its `product.json` (E11) |
+| VS Code       | Electron | Node    | Chromium       | NODE_MODULE_VERSION | Evidence                                                                                                                                                                                                                                    |
+| ------------- | -------- | ------- | -------------- | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1.94.0        | 30.5.1   | 20.16.0 | 124.0.6367.243 | 123 (N-API 9)       | E2, plus `.npmrc` `target="30.5.1"` and `remote/.npmrc` `target="20.16.0"` at tag 1.94.0 ([.npmrc](https://github.com/microsoft/vscode/blob/1.94.0/.npmrc), [remote/.npmrc](https://github.com/microsoft/vscode/blob/1.94.0/remote/.npmrc)) |
+| 1.148.0       | 43.8.10  | 24.22.1 | 150.0.7871.250 | 148 (N-API 10)      | E2                                                                                                                                                                                                                                          |
+| Cursor 3.7.12 | n/a      | n/a     | n/a            | n/a                 | `vscodeVersion: 1.105.1` in its `product.json` (E11)                                                                                                                                                                                        |
 
 - **[VERIFIED · High] Built-in JavaScript objects follow Chromium's V8 version, not stock Node.** Node APIs such as `fs` follow Node 20.16.
   - In 1.94, `Promise.withResolvers`, `Object.groupBy` and `Set.prototype.union` all exist (E3).
@@ -159,7 +165,7 @@ Source: [activation events reference](https://code.visualstudio.com/api/referenc
 - **[VERIFIED · High] Walkthrough contributions generate `onWalkthrough:<id>` automatically.** This is the `activationEventsGenerator` of the walkthroughs extension point, in both the 1.94 and 1.148 bundles (E8).
 - **[VERIFIED · High] Why `*` is discouraged**
   - The docs: "please use this activation event in your extension only when no other activation events combination works."
-  - vsce 4.1.1 prints *"Using '\*' activation is usually a bad idea as it impacts performance … Use --allow-star-activation to bypass."*
+  - vsce 4.1.1 prints _"Using '\*' activation is usually a bad idea as it impacts performance … Use --allow-star-activation to bypass."_
   - In an interactive terminal vsce asks for confirmation. When stdout is not a terminal, its prompt helper `util.read` answers `y` automatically, so CI only gets a warning (E6).
 - **[INFERRED · Medium] Activation order is not guaranteed.**
   - No API orders two `onStartupFinished` extensions. Only `*` extensions are guaranteed to finish before `onStartupFinished` ones.
@@ -191,20 +197,20 @@ Source: [activation events reference](https://code.visualstudio.com/api/referenc
 
 ### 4.2 TreeView API
 
-| API | Min VS Code | Notes |
-|---|---|---|
-| `window.createTreeView` / `registerTreeDataProvider`, `TreeView.reveal`, `TreeDataProvider.getParent` | ≤1.30 | `reveal` needs `getParent` |
-| `TreeItem.id`, `.contextValue`, `.description`, `.resourceUri`, `.iconPath` (incl. `ThemeIcon`) | ≤1.30 | |
-| `TreeViewOptions.canSelectMany` | 1.38 | |
-| `TreeView.message` | 1.39 | A non-empty message suppresses welcome content |
-| `TreeView.title` (writable) | 1.41 | |
-| `TreeItem.accessibilityInformation`, `AccessibilityInformation.role` | 1.47 | |
-| `TreeView.description` | 1.50 | |
-| `new ThemeIcon(id, color)` | 1.51 | "The color is currently only used in TreeItem" (1.94 typings) |
-| `TreeItem.tooltip: string \| MarkdownString`, `TreeItemLabel` (highlights), `TreeDataProvider.resolveTreeItem` | 1.52 | Tooltips can be resolved lazily |
-| `TreeViewOptions.dragAndDropController` | 1.66 | |
-| `TreeView.badge: ViewBadge { value: number; tooltip: string }` | 1.72 | Set to `undefined` to clear |
-| `TreeItem.checkboxState`, `TreeView.onDidChangeCheckboxState`, `manageCheckboxStateManually` | 1.80 | |
+| API                                                                                                            | Min VS Code | Notes                                                         |
+| -------------------------------------------------------------------------------------------------------------- | ----------- | ------------------------------------------------------------- |
+| `window.createTreeView` / `registerTreeDataProvider`, `TreeView.reveal`, `TreeDataProvider.getParent`          | ≤1.30       | `reveal` needs `getParent`                                    |
+| `TreeItem.id`, `.contextValue`, `.description`, `.resourceUri`, `.iconPath` (incl. `ThemeIcon`)                | ≤1.30       |                                                               |
+| `TreeViewOptions.canSelectMany`                                                                                | 1.38        |                                                               |
+| `TreeView.message`                                                                                             | 1.39        | A non-empty message suppresses welcome content                |
+| `TreeView.title` (writable)                                                                                    | 1.41        |                                                               |
+| `TreeItem.accessibilityInformation`, `AccessibilityInformation.role`                                           | 1.47        |                                                               |
+| `TreeView.description`                                                                                         | 1.50        |                                                               |
+| `new ThemeIcon(id, color)`                                                                                     | 1.51        | "The color is currently only used in TreeItem" (1.94 typings) |
+| `TreeItem.tooltip: string \| MarkdownString`, `TreeItemLabel` (highlights), `TreeDataProvider.resolveTreeItem` | 1.52        | Tooltips can be resolved lazily                               |
+| `TreeViewOptions.dragAndDropController`                                                                        | 1.66        |                                                               |
+| `TreeView.badge: ViewBadge { value: number; tooltip: string }`                                                 | 1.72        | Set to `undefined` to clear                                   |
+| `TreeItem.checkboxState`, `TreeView.onDidChangeCheckboxState`, `manageCheckboxStateManually`                   | 1.80        |                                                               |
 
 Evidence: E1 (typings diff). Docs: [tree view guide](https://code.visualstudio.com/api/extension-guides/tree-view).
 
@@ -250,13 +256,13 @@ Evidence: E1 (typings diff). Docs: [tree view guide](https://code.visualstudio.c
 
 ### 4.5 Status bar
 
-| API | Min VS Code |
-|---|---|
-| `StatusBarItem.command: string \| Command` | 1.44 |
-| `StatusBarItem.accessibilityInformation` | 1.47 |
-| `StatusBarItem.backgroundColor` | 1.53 |
-| `window.createStatusBarItem(id, alignment?, priority?)`, `StatusBarItem.id`, `StatusBarItem.name` | 1.57 |
-| `StatusBarItem.tooltip: string \| MarkdownString` | 1.59 |
+| API                                                                                               | Min VS Code |
+| ------------------------------------------------------------------------------------------------- | ----------- |
+| `StatusBarItem.command: string \| Command`                                                        | 1.44        |
+| `StatusBarItem.accessibilityInformation`                                                          | 1.47        |
+| `StatusBarItem.backgroundColor`                                                                   | 1.53        |
+| `window.createStatusBarItem(id, alignment?, priority?)`, `StatusBarItem.id`, `StatusBarItem.name` | 1.57        |
+| `StatusBarItem.tooltip: string \| MarkdownString`                                                 | 1.59        |
 
 - **[VERIFIED · High] Only two background colours are allowed.**
   - The typings say: "only the following colors are supported: `new ThemeColor('statusBarItem.errorBackground')`, `new ThemeColor('statusBarItem.warningBackground')`."
@@ -270,17 +276,17 @@ Evidence: E1 (typings diff). Docs: [tree view guide](https://code.visualstudio.c
 
 ### 4.6 QuickPick and InputBox
 
-| API | Min VS Code | Notes |
-|---|---|---|
-| `window.createQuickPick`, `window.createInputBox`, `QuickInputButtons.Back`, `QuickInputButton.tooltip` | ≤1.30 | Multi-step flows: `step`, `totalSteps`, `title` |
-| `QuickPickOptions.title` | 1.56 | |
-| `QuickPickItem.buttons`, `QuickPick.onDidTriggerItemButton`, `QuickPick.keepScrollPosition` | 1.63 | Item buttons render **only** with `createQuickPick()` (typings) |
-| `QuickPickItemKind.Separator` / `QuickPickItem.kind` | 1.64 | |
-| `InputBoxValidationMessage`, `InputBoxValidationSeverity` (Info/Warning/Error), `validateInput` may return either | 1.68 | A plain string is treated as an error message |
-| `QuickPickItem.iconPath` (Uri / light-dark / `ThemeIcon`) | 1.81 | |
-| `QuickPick.prompt`, `QuickPickItem.resourceUri` | **1.108** | Not available at the floor |
-| `QuickInputButton.location` | **1.109** | Not available at the floor |
-| `QuickPickItem.tooltip` | proposed only | Not available |
+| API                                                                                                               | Min VS Code   | Notes                                                           |
+| ----------------------------------------------------------------------------------------------------------------- | ------------- | --------------------------------------------------------------- |
+| `window.createQuickPick`, `window.createInputBox`, `QuickInputButtons.Back`, `QuickInputButton.tooltip`           | ≤1.30         | Multi-step flows: `step`, `totalSteps`, `title`                 |
+| `QuickPickOptions.title`                                                                                          | 1.56          |                                                                 |
+| `QuickPickItem.buttons`, `QuickPick.onDidTriggerItemButton`, `QuickPick.keepScrollPosition`                       | 1.63          | Item buttons render **only** with `createQuickPick()` (typings) |
+| `QuickPickItemKind.Separator` / `QuickPickItem.kind`                                                              | 1.64          |                                                                 |
+| `InputBoxValidationMessage`, `InputBoxValidationSeverity` (Info/Warning/Error), `validateInput` may return either | 1.68          | A plain string is treated as an error message                   |
+| `QuickPickItem.iconPath` (Uri / light-dark / `ThemeIcon`)                                                         | 1.81          |                                                                 |
+| `QuickPick.prompt`, `QuickPickItem.resourceUri`                                                                   | **1.108**     | Not available at the floor                                      |
+| `QuickInputButton.location`                                                                                       | **1.109**     | Not available at the floor                                      |
+| `QuickPickItem.tooltip`                                                                                           | proposed only | Not available                                                   |
 
 - **[VERIFIED · High] Behaviour details** (1.94 typings):
   - `picked` only works with `showQuickPick` when `canPickMany` is set.
@@ -442,6 +448,7 @@ Evidence: E1 (typings diff). Docs: [tree view guide](https://code.visualstudio.c
   Details:
   - For settings listed in `restrictedConfigurations`, VS Code "will only return the user-defined value of the setting in Restricted Mode". A configuration change event fires when trust is granted.
   - An extension that declares nothing is treated as not supporting Restricted Mode, and is disabled there.
+
 - **[VERIFIED · High] Runtime API.**
   - `workspace.isTrusted` and `workspace.onDidGrantWorkspaceTrust` (1.56), plus the context key `isWorkspaceTrusted`.
   - There is **no** event for losing trust.
@@ -451,7 +458,7 @@ Evidence: E1 (typings diff). Docs: [tree view guide](https://code.visualstudio.c
   - New folders now open in Restricted Mode with a banner and no dialog.
   - On 1.94 the old default `once` still shows a dialog the first time a folder is opened.
 - **[VERIFIED · High] Terminals require trust** (shipped code of 1.94 and 1.148).
-  - When a folder is open, creating a terminal process calls `requestWorkspaceTrust` with the message *"Creating a terminal process requires executing code"*. If trust is not granted, the terminal exits.
+  - When a folder is open, creating a terminal process calls `requestWorkspaceTrust` with the message _"Creating a terminal process requires executing code"_. If trust is not granted, the terminal exits.
   - Since 1.109 the opt-in setting `terminal.integrated.allowInUntrustedWorkspace` (default `false`, itself `restricted`) skips this check ([v1.109 notes](https://code.visualstudio.com/updates/v1_109); [user doc](https://code.visualstudio.com/docs/editing/workspaces/workspace-trust#_terminal)).
   - This affects any `createTerminal` call we make.
 - **[VERIFIED · High] Empty windows** (no folder open) are trusted by default (`security.workspace.trust.emptyWindow`).
@@ -475,22 +482,22 @@ Evidence: E1 (typings diff). Docs: [tree view guide](https://code.visualstudio.c
   - Without a `browser` entry, the extension is unavailable on vscode.dev and github.dev.
 - **[VERIFIED · High] Detection APIs** (1.94 typings):
 
-| API | Min | Values / meaning |
-|---|---|---|
-| `env.remoteName` | 1.36 | `undefined` when there is no remote extension host. Doc examples: `wsl`, `ssh-remote`. "defined in all extension hosts (local and remote) in case a remote extension host exists" |
-| `Extension.extensionKind` | 1.36 | `ExtensionKind.UI` or `ExtensionKind.Workspace`: where this extension actually runs |
-| `env.uiKind` | 1.40 | `UIKind.Desktop` / `UIKind.Web` |
-| `env.appHost` | 1.60 | `'desktop'` on desktop. On the web, the embedder (`'github.dev'`, `'codespaces'`) or `'web'` |
-| `env.appName` | ≤1.30 | Product `nameLong` (set in the extension host from `productService.nameLong`) |
-| `env.uriScheme` | 1.34 | `vscode`, `vscode-insiders`, `cursor`, … |
-| `vscode.version` | ≤1.30 | Host version string. In Cursor this is the underlying VS Code version |
+| API                       | Min   | Values / meaning                                                                                                                                                                  |
+| ------------------------- | ----- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `env.remoteName`          | 1.36  | `undefined` when there is no remote extension host. Doc examples: `wsl`, `ssh-remote`. "defined in all extension hosts (local and remote) in case a remote extension host exists" |
+| `Extension.extensionKind` | 1.36  | `ExtensionKind.UI` or `ExtensionKind.Workspace`: where this extension actually runs                                                                                               |
+| `env.uiKind`              | 1.40  | `UIKind.Desktop` / `UIKind.Web`                                                                                                                                                   |
+| `env.appHost`             | 1.60  | `'desktop'` on desktop. On the web, the embedder (`'github.dev'`, `'codespaces'`) or `'web'`                                                                                      |
+| `env.appName`             | ≤1.30 | Product `nameLong` (set in the extension host from `productService.nameLong`)                                                                                                     |
+| `env.uriScheme`           | 1.34  | `vscode`, `vscode-insiders`, `cursor`, …                                                                                                                                          |
+| `vscode.version`          | ≤1.30 | Host version string. In Cursor this is the underlying VS Code version                                                                                                             |
 
 - **[VERIFIED · High] Local `product.json` values** (E11):
 
-  | Host | `nameLong` | `urlProtocol` | Gallery |
-  |---|---|---|---|
-  | VS Code 1.148 | "Visual Studio Code" | `vscode` | Visual Studio Marketplace |
-  | Cursor 3.7.12 | "Cursor" | `cursor` | `https://marketplace.cursorapi.com/_apis/public/gallery` (`vscodeVersion` 1.105.1) |
+  | Host          | `nameLong`           | `urlProtocol` | Gallery                                                                            |
+  | ------------- | -------------------- | ------------- | ---------------------------------------------------------------------------------- |
+  | VS Code 1.148 | "Visual Studio Code" | `vscode`      | Visual Studio Marketplace                                                          |
+  | Cursor 3.7.12 | "Cursor"             | `cursor`      | `https://marketplace.cursorapi.com/_apis/public/gallery` (`vscodeVersion` 1.105.1) |
 
 - **[REPORTED · High] Cursor uses Open VSX** as its extension library (Cursor team, 2025-06-25, [forum thread](https://forum.cursor.com/t/extension-marketplace-changes-transition-to-openvsx/109138)).
 - **[REPORTED · Medium] Windsurf** can be detected by a case-insensitive `appName` substring check for "windsurf" ([coder/vscode-coder#696](https://github.com/coder/vscode-coder/issues/696)). It was not installed locally, so this is unverified.
@@ -507,14 +514,14 @@ Evidence: E1 (typings diff). Docs: [tree view guide](https://code.visualstudio.c
 
 **[VERIFIED · High] Scopes** ([contribution points: scope](https://code.visualstudio.com/api/references/contribution-points#contributes.configuration)). The default scope is `window`.
 
-| Scope | Workspace override | Folder override | Remote inherits local user value | Settings Sync |
-|---|---|---|---|---|
-| `application` | No | No | Yes | Synced |
-| `machine` | No | No | No (set in remote settings) | **Not synced** |
-| `machine-overridable` | Yes | Yes | No | **Not synced** |
-| `window` | Yes | No | Yes | Synced |
-| `resource` | Yes | Yes | Yes | Synced |
-| `language-overridable` | Yes | Yes | Yes | Synced |
+| Scope                  | Workspace override | Folder override | Remote inherits local user value | Settings Sync  |
+| ---------------------- | ------------------ | --------------- | -------------------------------- | -------------- |
+| `application`          | No                 | No              | Yes                              | Synced         |
+| `machine`              | No                 | No              | No (set in remote settings)      | **Not synced** |
+| `machine-overridable`  | Yes                | Yes             | No                               | **Not synced** |
+| `window`               | Yes                | No              | Yes                              | Synced         |
+| `resource`             | Yes                | Yes             | Yes                              | Synced         |
+| `language-overridable` | Yes                | Yes             | Yes                              | Synced         |
 
 - **[VERIFIED · High] `ignoreSync`.** Setting `"ignoreSync": true` keeps any setting out of Settings Sync ([doc](https://code.visualstudio.com/api/references/contribution-points#contributes.configuration)). Machine scopes are never synced regardless.
 - **[VERIFIED · High] Property keys accepted at 1.94** (1.94 shipped code):
@@ -554,17 +561,17 @@ Evidence: E1 (typings diff). Docs: [tree view guide](https://code.visualstudio.c
 
 **Terminal options** (min versions from E1; docs from 1.94 typings):
 
-| `TerminalOptions` field | Min | Notes |
-|---|---|---|
-| `name`, `shellPath`, `shellArgs`, `cwd`, `env` | ≤1.30 | `env` values may be `string \| null \| undefined` |
-| `strictEnv` | 1.31 | "the complete environment must be provided as nothing will be inherited" |
-| `hideFromUser` | 1.36 | Hidden terminals are not restored |
-| `message` | 1.57 | Written to the terminal, not to the process |
-| `iconPath` (incl. `ThemeIcon`) | 1.58 | |
-| `color: ThemeColor` | 1.60 | `terminal.ansi*` keys recommended |
-| `location` (`TerminalLocation.Panel`/`Editor`, split options) | 1.64 | |
-| `isTransient` | 1.65 | Opts out of persistent-session restore on reload or restart |
-| `shellIntegrationNonce` | **1.104** | Not available at the floor |
+| `TerminalOptions` field                                       | Min       | Notes                                                                    |
+| ------------------------------------------------------------- | --------- | ------------------------------------------------------------------------ |
+| `name`, `shellPath`, `shellArgs`, `cwd`, `env`                | ≤1.30     | `env` values may be `string \| null \| undefined`                        |
+| `strictEnv`                                                   | 1.31      | "the complete environment must be provided as nothing will be inherited" |
+| `hideFromUser`                                                | 1.36      | Hidden terminals are not restored                                        |
+| `message`                                                     | 1.57      | Written to the terminal, not to the process                              |
+| `iconPath` (incl. `ThemeIcon`)                                | 1.58      |                                                                          |
+| `color: ThemeColor`                                           | 1.60      | `terminal.ansi*` keys recommended                                        |
+| `location` (`TerminalLocation.Panel`/`Editor`, split options) | 1.64      |                                                                          |
+| `isTransient`                                                 | 1.65      | Opts out of persistent-session restore on reload or restart              |
+| `shellIntegrationNonce`                                       | **1.104** | Not available at the floor                                               |
 
 - **[VERIFIED · High] Environment precedence** (`_resolveEnvironment` in [terminalProcessManager.ts@1.94.0](https://github.com/microsoft/vscode/blob/1.94.0/src/vs/workbench/contrib/terminal/browser/terminalProcessManager.ts)). VS Code applies these layers in order:
   1. The base environment: the window's environment, or the resolved shell environment.
@@ -573,6 +580,7 @@ Evidence: E1 (typings diff). Docs: [tree view guide](https://code.visualstudio.c
   4. **Extension environment-variable collections**, which are applied last and so override `TerminalOptions.env`.
 
   Collections are skipped only when `strictEnv` is true. The predicate is `!shellLaunchConfig.strictEnv` in both bundles (E8).
+
 - **[VERIFIED · High] `ExtensionContext.environmentVariableCollection`** (1.46):
   - **`persistent`** (default `true`): "cached for the workspace and applied to the terminal across window reloads". It is stored under `terminal.integrated.environmentVariableCollectionsV2` in **workspace** storage (1.94 and 1.148 shipped code).
   - **`description`** (1.80): shown in the terminal UI.
@@ -674,36 +682,36 @@ Evidence: E1 (typings diff). Docs: [tree view guide](https://code.visualstudio.c
 
 Evidence: E1 (`$SCRATCH/types/apimin-result.txt`). "Floor OK" means the API is present in the 1.94.0 typings.
 
-| Area | API | Min | Floor OK |
-|---|---|---|---|
-| Tree | `createTreeView`, `TreeItem.{id,contextValue,description,resourceUri,iconPath}`, `reveal`, `getParent` | ≤1.30 | ✔ |
-| Tree | `canSelectMany` / `TreeView.message` / `TreeView.title` | 1.38 / 1.39 / 1.41 | ✔ |
-| Tree | `TreeItem.accessibilityInformation`, `AccessibilityInformation.role` | 1.47 | ✔ |
-| Tree | `TreeView.description` / `ThemeIcon(id, color)` | 1.50 / 1.51 | ✔ |
-| Tree | Markdown tooltip, `TreeItemLabel`, `resolveTreeItem` | 1.52 | ✔ |
-| Tree | drag and drop / `TreeView.badge` / checkboxes | 1.66 / 1.72 / 1.80 | ✔ |
-| Status bar | `command` as `Command` / `accessibilityInformation` / `backgroundColor` | 1.44 / 1.47 / 1.53 | ✔ |
-| Status bar | `createStatusBarItem(id,…)`, `name` / Markdown tooltip | 1.57 / 1.59 | ✔ |
-| Quick input | `createQuickPick`, `createInputBox`, `QuickInputButtons.Back` | ≤1.30 | ✔ |
-| Quick input | `QuickPickOptions.title` / item buttons, `keepScrollPosition` / separators | 1.56 / 1.63 / 1.64 | ✔ |
-| Quick input | InputBox severities / `QuickPickItem.iconPath` | 1.68 / 1.81 | ✔ |
-| Quick input | `QuickPick.prompt`, `QuickPickItem.resourceUri` / `QuickInputButton.location` / `QuickPickItem.tooltip` | 1.108 / 1.109 / proposed | ✘ |
-| Messages | modal, `isCloseAffordance`, `withProgress` / `{viewId}` progress / `detail` | ≤1.30 / 1.44 / 1.58 | ✔ |
-| Output | `createOutputChannel(name, languageId)` / `LogOutputChannel`, `env.logLevel`, `onDidChangeLogLevel` | 1.66 / 1.74 | ✔ |
-| l10n, trust | `workspace.isTrusted`, `onDidGrantWorkspaceTrust` / `l10n.*`, `MarkdownString.isTrusted.enabledCommands` | 1.56 / 1.73 | ✔ |
-| Env | `appName`, `appRoot`, `language` / `openExternal` / `uriScheme` | ≤1.30 / 1.31 / 1.34 | ✔ |
-| Env | `remoteName`, `ExtensionKind` / `shell` / `uiKind`, `asExternalUri` | 1.36 / 1.37 / 1.40 | ✔ |
-| Env | `isTelemetryEnabled`, `isNewAppInstall` / `appHost` / `onDidChangeShell` | 1.55 / 1.60 / 1.83 | ✔ |
-| Extensions | `getExtension` / `onDidChange` | ≤1.30 / 1.31 | ✔ |
-| Config | `ConfigurationTarget`, `onDidChangeConfiguration` / language-aware `inspect`, `ConfigurationScope`, scoped `affectsConfiguration` | ≤1.30 / 1.42 | ✔ |
-| Terminal | `env`, `onDidCloseTerminal` / `strictEnv` / `hideFromUser` / `exitStatus` | ≤1.30 / 1.31 / 1.36 / 1.43 | ✔ |
-| Terminal | env collection, `persistent` / `message` / `iconPath` / `color` | 1.46 / 1.57 / 1.58 / 1.60 | ✔ |
-| Terminal | `state.isInteractedWith`, `onDidChangeTerminalState` / `location` / `isTransient` / `exitStatus.reason` | 1.61 / 1.64 / 1.65 / 1.71 | ✔ |
-| Terminal | collection `description` / `getScoped`, mutator options / shell-integration API | 1.80 / 1.82 / 1.93 | ✔ |
-| Terminal | `TerminalState.shell` / `shellIntegrationNonce` | 1.99 / 1.104 | ✘ |
-| State | `workspace.fs` / `Uri.joinPath` / `extensionMode` / `globalStorageUri`, `storageUri`, `logUri` | 1.37 / 1.45 / 1.47 / 1.49 | ✔ |
-| State | `setKeysForSync` / `secrets` / `context.extension` / `Memento.keys()` | 1.51 / 1.53 / 1.55 / 1.58 | ✔ |
-| Misc | `RelativePattern(Uri)` / `window.tabGroups` / `WindowState.active` | 1.64 / 1.67 / 1.89 | ✔ |
+| Area        | API                                                                                                                               | Min                        | Floor OK |
+| ----------- | --------------------------------------------------------------------------------------------------------------------------------- | -------------------------- | -------- |
+| Tree        | `createTreeView`, `TreeItem.{id,contextValue,description,resourceUri,iconPath}`, `reveal`, `getParent`                            | ≤1.30                      | ✔        |
+| Tree        | `canSelectMany` / `TreeView.message` / `TreeView.title`                                                                           | 1.38 / 1.39 / 1.41         | ✔        |
+| Tree        | `TreeItem.accessibilityInformation`, `AccessibilityInformation.role`                                                              | 1.47                       | ✔        |
+| Tree        | `TreeView.description` / `ThemeIcon(id, color)`                                                                                   | 1.50 / 1.51                | ✔        |
+| Tree        | Markdown tooltip, `TreeItemLabel`, `resolveTreeItem`                                                                              | 1.52                       | ✔        |
+| Tree        | drag and drop / `TreeView.badge` / checkboxes                                                                                     | 1.66 / 1.72 / 1.80         | ✔        |
+| Status bar  | `command` as `Command` / `accessibilityInformation` / `backgroundColor`                                                           | 1.44 / 1.47 / 1.53         | ✔        |
+| Status bar  | `createStatusBarItem(id,…)`, `name` / Markdown tooltip                                                                            | 1.57 / 1.59                | ✔        |
+| Quick input | `createQuickPick`, `createInputBox`, `QuickInputButtons.Back`                                                                     | ≤1.30                      | ✔        |
+| Quick input | `QuickPickOptions.title` / item buttons, `keepScrollPosition` / separators                                                        | 1.56 / 1.63 / 1.64         | ✔        |
+| Quick input | InputBox severities / `QuickPickItem.iconPath`                                                                                    | 1.68 / 1.81                | ✔        |
+| Quick input | `QuickPick.prompt`, `QuickPickItem.resourceUri` / `QuickInputButton.location` / `QuickPickItem.tooltip`                           | 1.108 / 1.109 / proposed   | ✘        |
+| Messages    | modal, `isCloseAffordance`, `withProgress` / `{viewId}` progress / `detail`                                                       | ≤1.30 / 1.44 / 1.58        | ✔        |
+| Output      | `createOutputChannel(name, languageId)` / `LogOutputChannel`, `env.logLevel`, `onDidChangeLogLevel`                               | 1.66 / 1.74                | ✔        |
+| l10n, trust | `workspace.isTrusted`, `onDidGrantWorkspaceTrust` / `l10n.*`, `MarkdownString.isTrusted.enabledCommands`                          | 1.56 / 1.73                | ✔        |
+| Env         | `appName`, `appRoot`, `language` / `openExternal` / `uriScheme`                                                                   | ≤1.30 / 1.31 / 1.34        | ✔        |
+| Env         | `remoteName`, `ExtensionKind` / `shell` / `uiKind`, `asExternalUri`                                                               | 1.36 / 1.37 / 1.40         | ✔        |
+| Env         | `isTelemetryEnabled`, `isNewAppInstall` / `appHost` / `onDidChangeShell`                                                          | 1.55 / 1.60 / 1.83         | ✔        |
+| Extensions  | `getExtension` / `onDidChange`                                                                                                    | ≤1.30 / 1.31               | ✔        |
+| Config      | `ConfigurationTarget`, `onDidChangeConfiguration` / language-aware `inspect`, `ConfigurationScope`, scoped `affectsConfiguration` | ≤1.30 / 1.42               | ✔        |
+| Terminal    | `env`, `onDidCloseTerminal` / `strictEnv` / `hideFromUser` / `exitStatus`                                                         | ≤1.30 / 1.31 / 1.36 / 1.43 | ✔        |
+| Terminal    | env collection, `persistent` / `message` / `iconPath` / `color`                                                                   | 1.46 / 1.57 / 1.58 / 1.60  | ✔        |
+| Terminal    | `state.isInteractedWith`, `onDidChangeTerminalState` / `location` / `isTransient` / `exitStatus.reason`                           | 1.61 / 1.64 / 1.65 / 1.71  | ✔        |
+| Terminal    | collection `description` / `getScoped`, mutator options / shell-integration API                                                   | 1.80 / 1.82 / 1.93         | ✔        |
+| Terminal    | `TerminalState.shell` / `shellIntegrationNonce`                                                                                   | 1.99 / 1.104               | ✘        |
+| State       | `workspace.fs` / `Uri.joinPath` / `extensionMode` / `globalStorageUri`, `storageUri`, `logUri`                                    | 1.37 / 1.45 / 1.47 / 1.49  | ✔        |
+| State       | `setKeysForSync` / `secrets` / `context.extension` / `Memento.keys()`                                                             | 1.51 / 1.53 / 1.55 / 1.58  | ✔        |
+| Misc        | `RelativePattern(Uri)` / `window.tabGroups` / `WindowState.active`                                                                | 1.64 / 1.67 / 1.89         | ✔        |
 
 ---
 
@@ -783,7 +791,7 @@ export default defineConfig([
 - **Jobs:** `{ macos-latest, windows-latest, ubuntu-latest } × { floor, stable }`.
 - **Node:** 22.
 - **Steps:** `npm ci`, then `npm run verify`, then `npm run test:e2e` (prefixed with `xvfb-run -a` on Linux).
-- **Packaging check:** run `vsce package --no-dependencies` and **fail if the output contains ` WARNING `**, because non-interactive vsce never stops on warnings (E6).
+- **Packaging check:** run `vsce package --no-dependencies` and **fail if the output contains `WARNING`**, because non-interactive vsce never stops on warnings (E6).
 - **Localization smoke test:** run the extension in the pseudo-locale.
   - Generate `qps-ploc` bundles with `@vscode/l10n-dev generate-pseudo`.
   - Set `installExtensions: ['MS-CEINTL.vscode-language-pack-qps-ploc']` and `launchArgs: ['--locale=qps-ploc']`.
@@ -795,21 +803,21 @@ export default defineConfig([
 
 ### 15.1 vsce 4.1.1 checks observed locally (E5)
 
-| Probe | Result |
-|---|---|
-| README image `http://…png` | ERROR "Images in README.md must come from an HTTPS source" |
-| README image `https://example.com/a.svg` | ERROR "SVGs are restricted in README.md; please use other file image formats, such as PNG" |
-| README badge `https://img.shields.io/…svg` | OK (approved badge host) |
-| `"icon": "icon.svg"` | ERROR "SVGs can't be used as icons" |
-| README still contains template text | ERROR "It seems the README.md still contains template text" |
-| Relative image with a non-GitHub/GitLab `repository` | ERROR "Couldn't detect the repository … use --baseContentUrl and --baseImagesUrl" |
-| `.env` included | ERROR ".env files should not be packaged" (secretlint) |
-| Both `.vscodeignore` and `files` | ERROR "VSCE does not support combining both strategies" |
-| `"pricing": "Paid"` | ERROR "Pricing can only be "Free" or "Trial"" |
-| `@types/vscode` 1.95.0 with `engines` `^1.94.0` | ERROR "@types/vscode 1.95.0 greater than engines.vscode ^1.94.0" |
-| `"activationEvents": ["*"]` (non-TTY) | WARNING, then the package is built (E6) |
-| Unknown category `"Accounts"`, or 35 keywords | Package built (vsce does not validate either) |
-| `--pre-release` with `^1.94.0` | Package built (requires engines ≥ 1.63) |
+| Probe                                                | Result                                                                                     |
+| ---------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| README image `http://…png`                           | ERROR "Images in README.md must come from an HTTPS source"                                 |
+| README image `https://example.com/a.svg`             | ERROR "SVGs are restricted in README.md; please use other file image formats, such as PNG" |
+| README badge `https://img.shields.io/…svg`           | OK (approved badge host)                                                                   |
+| `"icon": "icon.svg"`                                 | ERROR "SVGs can't be used as icons"                                                        |
+| README still contains template text                  | ERROR "It seems the README.md still contains template text"                                |
+| Relative image with a non-GitHub/GitLab `repository` | ERROR "Couldn't detect the repository … use --baseContentUrl and --baseImagesUrl"          |
+| `.env` included                                      | ERROR ".env files should not be packaged" (secretlint)                                     |
+| Both `.vscodeignore` and `files`                     | ERROR "VSCE does not support combining both strategies"                                    |
+| `"pricing": "Paid"`                                  | ERROR "Pricing can only be "Free" or "Trial""                                              |
+| `@types/vscode` 1.95.0 with `engines` `^1.94.0`      | ERROR "@types/vscode 1.95.0 greater than engines.vscode ^1.94.0"                           |
+| `"activationEvents": ["*"]` (non-TTY)                | WARNING, then the package is built (E6)                                                    |
+| Unknown category `"Accounts"`, or 35 keywords        | Package built (vsce does not validate either)                                              |
+| `--pre-release` with `^1.94.0`                       | Package built (requires engines ≥ 1.63)                                                    |
 
 Other rules from the vsce source:
 
@@ -868,6 +876,7 @@ Other rules from the vsce source:
   - a review of up to 5 business days.
 
   Changing the publisher display name revokes the badge.
+
 - **[VERIFIED · High] Recommended authentication** ([publishing doc](https://code.visualstudio.com/api/working-with-extensions/publishing-extension#secure-automated-publishing-to-visual-studio-marketplace)):
   - **GitHub Actions Trusted Publishing:**
     - Create a policy on the publisher's Trusted Publishing page with the repository owner, repository, workflow file and an optional environment.
@@ -898,22 +907,22 @@ Other rules from the vsce source:
 
 All commands ran on macOS 26.5 arm64 with Node 24.11.1. `$SCRATCH` is defined in section 0, and output files live there.
 
-| ID | What | Exact command(s) | Key output |
-|---|---|---|---|
-| E1 | API minimum versions | `curl -sS -L "https://registry.npmjs.org/@types/vscode/-/vscode-$v.tgz" \| tar -xzOf - vscode/index.d.ts > $SCRATCH/types/d/$v.d.ts` for every `1.x.0` from 1.30.0 to 1.146.0; then `node $SCRATCH/scripts/apimin.js $SCRATCH/types/d $SCRATCH/scripts/checks.json` | `$SCRATCH/types/apimin-result.txt` (sections 4 to 13). The 1.94.0 typings match the repository's `node_modules/@types/vscode` byte for byte (`cmp`) |
-| E2 | Runtime versions | `env -i HOME=$SCRATCH/home ELECTRON_RUN_AS_NODE=1 "/Applications/Visual Studio Code.app/Contents/MacOS/Code" -p 'JSON.stringify({node:process.versions.node,electron:process.versions.electron,chrome:process.versions.chrome,modules:process.versions.modules})'`; the same with `"$SCRATCH/vscode-1.94.0/Visual Studio Code.app/Contents/MacOS/Electron"`, which was downloaded with `curl -L https://update.code.visualstudio.com/1.94.0/darwin-arm64/stable` (HEAD shows `Content-Length: 132415270`) | 1.148: 24.22.1 / 43.8.10 / 150.0.7871.250 / 148. 1.94: 20.16.0 / 30.5.1 / 124.0.6367.243 / 123 |
-| E3 | JavaScript features at runtime | the same binaries with `-p 'typeof Promise.withResolvers'` (also `Object.groupBy`, `Set.prototype.union`) and `-e 'new Function("{ using x = null; }")'` | Built-ins are present on both. `using`: SyntaxError on 1.94, supported on 1.148 |
-| E4 | esbuild lowering | `node_modules/.bin/esbuild in.ts --bundle --platform=node --format=cjs --external:vscode [--target=node20]` (esbuild 0.28.2) | `using` is kept without a target and rewritten with `node20`. No runtime polyfills |
-| E5 | vsce rules | `bash $SCRATCH/scripts/vsce-variants.sh $SCRATCH/vsce-exp` (vsce 4.1.1; each variant runs `vsce package --no-dependencies < /dev/null`) | Table in 15.1 |
-| E6 | vsce prompt behaviour in CI | `vsce package --no-dependencies < /dev/null` with `"activationEvents":["*"]`; source `@vscode/vsce/out/util.js` `read()` | Warning printed, then DONE. `read()` returns `'y'` when stdout is not a TTY |
-| E7 | String extraction | `node node_modules/@vscode/l10n-dev/dist/cli.js export --outDir ./out ./src` on a five-call sample | 4 strings extracted, the dynamic key skipped, `message/comment` key format |
-| E8 | Shipped-code inspection | `node $SCRATCH/scripts/grepb.js <file> '<needle>'` on `…/out/vs/workbench/workbench.desktop.main.js`, `…/out/vs/workbench/api/node/extensionHostProcess.js`, `…/out/mainImpl.js` (1.148) and `…/out/main.js` (1.94). Needles: categories list, `extensionPoint:"viewsWelcome"`, `featuredFor:{`, `openOnInstall`, `id:"vscode.openFolder"`, `ALLOWED_BACKGROUND_COLORS`, `environmentVariableCollectionsV2`, `strictEnv`, `allowInUntrustedWorkspace`, `requestWorkspaceTrust({message`, `environmentChangesRelaunch`, `getExtensionStateRaw(`, `globalStorageHome:`, `force-disable-user-env`, `mainIPCHandle`, codicon registrations | Sections 3 to 14 |
-| E9 | Localized messages lookup | `node -e '…'` over `/Applications/Visual Studio Code.app/Contents/Resources/app/out/nls.messages.json` | Configuration write errors and setting warnings (section 8) |
-| E10 | Marketplace queries (read-only) | `vsce search "language pack"`, `vsce search "arabic language pack"`, `vsce show Arabic-language.vscode-ar`, `vsce show intshar.agent-workspace-manager`, `vsce search "Agent Workspace Manager" --json`, `vsce search "claude account"` | Sections 5.2 and 15.4 |
-| E11 | Product and manifest identity | `node -p "require('<App>/Contents/Resources/app/product.json').nameLong"` for VS Code and Cursor; `node -e` over `~/.vscode/extensions/anthropic.claude-code-2.1.334-darwin-arm64/package.json` (engines, capabilities, categories, `extensionKind`, setting scopes) | Sections 6 to 8 |
-| E12 | test-cli options | `node node_modules/@vscode/test-cli/out/bin.mjs --help` (run from `$SCRATCH`) | Section 14 |
-| E13 | Source at tags | `curl https://raw.githubusercontent.com/microsoft/vscode/1.94.0/<path>` for `nls.js`, `extHostLocalizationService.ts`, `extensionsScannerService.ts`, `cachedExtensionScanner.ts`, `localProcessExtensionHost.ts`, `extensionManifestPropertiesService.ts`, `viewsExtensionPoint.ts`, `terminalProcessManager.ts`, `shellEnv.ts`, `globals.ts`, `launchMainService.ts`, `windowsMainService.ts` | Sections 5 to 10 |
-| E14 | Official extension identifiers | `node -e` counting and locating `environmentVariableCollection`, `CLAUDE_CONFIG_DIR`, `ide` and `.lock` in `~/.vscode/extensions/anthropic.claude-code-2.1.334-darwin-arm64/extension.js` (read-only; behaviour described, nothing copied) | Sections 9 and 10 |
+| ID  | What                            | Exact command(s)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       | Key output                                                                                                                                          |
+| --- | ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| E1  | API minimum versions            | `curl -sS -L "https://registry.npmjs.org/@types/vscode/-/vscode-$v.tgz" \| tar -xzOf - vscode/index.d.ts > $SCRATCH/types/d/$v.d.ts` for every `1.x.0` from 1.30.0 to 1.146.0; then `node $SCRATCH/scripts/apimin.js $SCRATCH/types/d $SCRATCH/scripts/checks.json`                                                                                                                                                                                                                                                                                                                                                                    | `$SCRATCH/types/apimin-result.txt` (sections 4 to 13). The 1.94.0 typings match the repository's `node_modules/@types/vscode` byte for byte (`cmp`) |
+| E2  | Runtime versions                | `env -i HOME=$SCRATCH/home ELECTRON_RUN_AS_NODE=1 "/Applications/Visual Studio Code.app/Contents/MacOS/Code" -p 'JSON.stringify({node:process.versions.node,electron:process.versions.electron,chrome:process.versions.chrome,modules:process.versions.modules})'`; the same with `"$SCRATCH/vscode-1.94.0/Visual Studio Code.app/Contents/MacOS/Electron"`, which was downloaded with `curl -L https://update.code.visualstudio.com/1.94.0/darwin-arm64/stable` (HEAD shows `Content-Length: 132415270`)                                                                                                                              | 1.148: 24.22.1 / 43.8.10 / 150.0.7871.250 / 148. 1.94: 20.16.0 / 30.5.1 / 124.0.6367.243 / 123                                                      |
+| E3  | JavaScript features at runtime  | the same binaries with `-p 'typeof Promise.withResolvers'` (also `Object.groupBy`, `Set.prototype.union`) and `-e 'new Function("{ using x = null; }")'`                                                                                                                                                                                                                                                                                                                                                                                                                                                                               | Built-ins are present on both. `using`: SyntaxError on 1.94, supported on 1.148                                                                     |
+| E4  | esbuild lowering                | `node_modules/.bin/esbuild in.ts --bundle --platform=node --format=cjs --external:vscode [--target=node20]` (esbuild 0.28.2)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           | `using` is kept without a target and rewritten with `node20`. No runtime polyfills                                                                  |
+| E5  | vsce rules                      | `bash $SCRATCH/scripts/vsce-variants.sh $SCRATCH/vsce-exp` (vsce 4.1.1; each variant runs `vsce package --no-dependencies < /dev/null`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                | Table in 15.1                                                                                                                                       |
+| E6  | vsce prompt behaviour in CI     | `vsce package --no-dependencies < /dev/null` with `"activationEvents":["*"]`; source `@vscode/vsce/out/util.js` `read()`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               | Warning printed, then DONE. `read()` returns `'y'` when stdout is not a TTY                                                                         |
+| E7  | String extraction               | `node node_modules/@vscode/l10n-dev/dist/cli.js export --outDir ./out ./src` on a five-call sample                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | 4 strings extracted, the dynamic key skipped, `message/comment` key format                                                                          |
+| E8  | Shipped-code inspection         | `node $SCRATCH/scripts/grepb.js <file> '<needle>'` on `…/out/vs/workbench/workbench.desktop.main.js`, `…/out/vs/workbench/api/node/extensionHostProcess.js`, `…/out/mainImpl.js` (1.148) and `…/out/main.js` (1.94). Needles: categories list, `extensionPoint:"viewsWelcome"`, `featuredFor:{`, `openOnInstall`, `id:"vscode.openFolder"`, `ALLOWED_BACKGROUND_COLORS`, `environmentVariableCollectionsV2`, `strictEnv`, `allowInUntrustedWorkspace`, `requestWorkspaceTrust({message`, `environmentChangesRelaunch`, `getExtensionStateRaw(`, `globalStorageHome:`, `force-disable-user-env`, `mainIPCHandle`, codicon registrations | Sections 3 to 14                                                                                                                                    |
+| E9  | Localized messages lookup       | `node -e '…'` over `/Applications/Visual Studio Code.app/Contents/Resources/app/out/nls.messages.json`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | Configuration write errors and setting warnings (section 8)                                                                                         |
+| E10 | Marketplace queries (read-only) | `vsce search "language pack"`, `vsce search "arabic language pack"`, `vsce show Arabic-language.vscode-ar`, `vsce show intshar.agent-workspace-manager`, `vsce search "Agent Workspace Manager" --json`, `vsce search "claude account"`                                                                                                                                                                                                                                                                                                                                                                                                | Sections 5.2 and 15.4                                                                                                                               |
+| E11 | Product and manifest identity   | `node -p "require('<App>/Contents/Resources/app/product.json').nameLong"` for VS Code and Cursor; `node -e` over `~/.vscode/extensions/anthropic.claude-code-2.1.334-darwin-arm64/package.json` (engines, capabilities, categories, `extensionKind`, setting scopes)                                                                                                                                                                                                                                                                                                                                                                   | Sections 6 to 8                                                                                                                                     |
+| E12 | test-cli options                | `node node_modules/@vscode/test-cli/out/bin.mjs --help` (run from `$SCRATCH`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | Section 14                                                                                                                                          |
+| E13 | Source at tags                  | `curl https://raw.githubusercontent.com/microsoft/vscode/1.94.0/<path>` for `nls.js`, `extHostLocalizationService.ts`, `extensionsScannerService.ts`, `cachedExtensionScanner.ts`, `localProcessExtensionHost.ts`, `extensionManifestPropertiesService.ts`, `viewsExtensionPoint.ts`, `terminalProcessManager.ts`, `shellEnv.ts`, `globals.ts`, `launchMainService.ts`, `windowsMainService.ts`                                                                                                                                                                                                                                        | Sections 5 to 10                                                                                                                                    |
+| E14 | Official extension identifiers  | `node -e` counting and locating `environmentVariableCollection`, `CLAUDE_CONFIG_DIR`, `ide` and `.lock` in `~/.vscode/extensions/anthropic.claude-code-2.1.334-darwin-arm64/extension.js` (read-only; behaviour described, nothing copied)                                                                                                                                                                                                                                                                                                                                                                                             | Sections 9 and 10                                                                                                                                   |
 
 ---
 

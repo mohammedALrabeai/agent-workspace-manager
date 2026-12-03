@@ -376,7 +376,10 @@ const SCENARIOS: readonly Scenario[] = [
         account(h, `Account ${outcome}`, h.inHome(`account-${index}`), verification(outcome));
       }
       const odd = account(h, 'Odd', h.inHome('odd'));
-      h.accounts.verifyResults.set(odd, { ...verification('authenticated'), outcome: 'odd' } as never);
+      h.accounts.verifyResults.set(odd, {
+        ...verification('authenticated'),
+        outcome: 'odd',
+      } as never);
     },
   },
   {
@@ -404,7 +407,10 @@ const SCENARIOS: readonly Scenario[] = [
       h.bindings.bindFolder(app, id);
       h.bindings.listError = new AwmError('AWM-FS-002');
       h.backup.summaries = [backupSummary(uuid(605))];
-      h.backup.verifyResults.set(uuid(605), new AwmError('AWM-FS-002', { details: { errno: 'EIO' } }));
+      h.backup.verifyResults.set(
+        uuid(605),
+        new AwmError('AWM-FS-002', { details: { errno: 'EIO' } }),
+      );
     },
     failures: [
       'account.permissions',
@@ -599,7 +605,8 @@ describe('describeCheck for every result of the diagnostics module', () => {
   it('produced every expected kind of result in the scenarios', async () => {
     const observed = await observeAll();
     const missing = EXPECTED_RESULTS.filter(
-      (expected) => !observed.some((entry) => !isFailureOf(entry) && matches(entry.check, expected)),
+      (expected) =>
+        !observed.some((entry) => !isFailureOf(entry) && matches(entry.check, expected)),
     );
     expect(missing).toEqual([]);
   });
@@ -625,7 +632,9 @@ describe('describeCheck for every result of the diagnostics module', () => {
   });
 
   it('describes the different kinds of results of a check differently', async () => {
-    const observed = (await observeAll()).filter((entry) => !isFailureOf(entry)).map((e) => e.check);
+    const observed = (await observeAll())
+      .filter((entry) => !isFailureOf(entry))
+      .map((e) => e.check);
     const clashes: string[] = [];
     for (const [index, kind] of EXPECTED_RESULTS.entries()) {
       for (const other of EXPECTED_RESULTS.slice(index + 1)) {
@@ -666,8 +675,8 @@ describe('describeCheck for every result of the diagnostics module', () => {
     expect(titles).toContain('Account folder permissions: Broken');
     expect(titles).toContain('Account sign-in: Broken');
     expect(titles).toContain('Backup integrity: backup 00000000');
-    expect(
-      failures.find((check) => check.id === 'account.verification')?.errorCode,
-    ).toBe('AWM-PROC-002');
+    expect(failures.find((check) => check.id === 'account.verification')?.errorCode).toBe(
+      'AWM-PROC-002',
+    );
   });
 });

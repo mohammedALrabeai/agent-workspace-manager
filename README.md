@@ -31,7 +31,7 @@ configuration folder per account**.
   account lives in its own folder (`~/.claude-clients/<name>`). Sign-in always happens inside Claude Code in a
   visible terminal.
 - **Honest status** — "verified 2 hours ago", "signed out", "different account signed in", "credentials from
-  environment". The extension distinguishes the account you *selected* from the account it has *verified*.
+  environment". The extension distinguishes the account you _selected_ from the account it has _verified_.
 - **Workspace assignments** — assign an account to each project; when you open the project again, its
   terminals use that account. Assignments are stored on your computer only, never in the project.
 - **Terminals per window** — every terminal in a window gets the window's account; "Open Claude Code in
@@ -60,43 +60,49 @@ configuration folder per account**.
 
 The status bar shows the window's account (`$(account) Client A`); click it to switch.
 
+## Documentation
+
+- [User guide](docs/user-guide/README.md): installation, quick start, accounts, workspaces and switching,
+  sessions and history, backup and recovery, security and privacy, troubleshooting, FAQ.
+- [دليل المستخدم بالعربية](docs/user-guide/ar/USER_GUIDE.md)
+
 ## Commands (selection)
 
-| Command | What it does |
-|---|---|
-| Agent Workspace: Add Account… | Creates an isolated account folder and offers to sign in |
-| Agent Workspace: Import Existing Account… | Registers the default account or an existing folder |
-| Agent Workspace: Verify All Accounts | Asks Claude Code which account each folder is signed in to |
-| Agent Workspace: Switch Account for This Window… | Changes the account used by this window's terminals |
-| Agent Workspace: Assign Account to This Workspace… | Remembers the account for this project |
-| Agent Workspace: Open Claude Code in Terminal | Starts Claude Code with the window's account |
-| Agent Workspace: Use This Account in the Claude Code Panel (Whole Profile)… | Points the official panel at an account (explicit, profile-wide) |
-| Agent Workspace: Resume Session / Continue Latest Session | Resumes local conversations |
-| Agent Workspace: Configure History Sharing for This Workspace… | Allows selected accounts to see and import this project's conversations |
-| Agent Workspace: Run Diagnostics / Export Diagnostic Report… | Checks and redacted reports |
-| Agent Workspace: Restore Original VS Code Settings… | Undoes the panel setting changes before uninstalling |
+| Command                                                                     | What it does                                                            |
+| --------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| Agent Workspace: Add Account…                                               | Creates an isolated account folder and offers to sign in                |
+| Agent Workspace: Import Existing Account…                                   | Registers the default account or an existing folder                     |
+| Agent Workspace: Verify All Accounts                                        | Asks Claude Code which account each folder is signed in to              |
+| Agent Workspace: Switch Account for This Window…                            | Changes the account used by this window's terminals                     |
+| Agent Workspace: Assign Account to This Workspace…                          | Remembers the account for this project                                  |
+| Agent Workspace: Open Claude Code in Terminal                               | Starts Claude Code with the window's account                            |
+| Agent Workspace: Use This Account in the Claude Code Panel (Whole Profile)… | Points the official panel at an account (explicit, profile-wide)        |
+| Agent Workspace: Resume Session / Continue Latest Session                   | Resumes local conversations                                             |
+| Agent Workspace: Configure History Sharing for This Workspace…              | Allows selected accounts to see and import this project's conversations |
+| Agent Workspace: Run Diagnostics / Export Diagnostic Report…                | Checks and redacted reports                                             |
+| Agent Workspace: Restore Original VS Code Settings…                         | Undoes the panel setting changes before uninstalling                    |
 
 ## Settings (selection)
 
 All settings that influence execution are machine-scoped (they cannot be changed by a workspace).
 
-| Setting | Default | Purpose |
-|---|---|---|
-| `agentWorkspaceManager.claude.executablePath` | empty (auto) | Path of the Claude Code executable |
-| `agentWorkspaceManager.accounts.root` | `~/.claude-clients` | Where new account folders are created |
-| `agentWorkspaceManager.verification.verifyOnWindowOpen` | `false` | Check the window's account once when a window opens |
-| `agentWorkspaceManager.terminal.applyToNewTerminals` | `true` | Give this window's terminals the window's account |
-| `agentWorkspaceManager.sessions.showPreviews` | `true` | Show the first words of each conversation |
-| `agentWorkspaceManager.history.enableGlobalSharing` | `false` | Advanced: sharing across all projects |
-| `agentWorkspaceManager.statusBar.showIdentityInTooltip` | `false` | Show the e-mail address in the status bar tooltip |
+| Setting                                                 | Default             | Purpose                                             |
+| ------------------------------------------------------- | ------------------- | --------------------------------------------------- |
+| `agentWorkspaceManager.claude.executablePath`           | empty (auto)        | Path of the Claude Code executable                  |
+| `agentWorkspaceManager.accounts.root`                   | `~/.claude-clients` | Where new account folders are created               |
+| `agentWorkspaceManager.verification.verifyOnWindowOpen` | `false`             | Check the window's account once when a window opens |
+| `agentWorkspaceManager.terminal.applyToNewTerminals`    | `true`              | Give this window's terminals the window's account   |
+| `agentWorkspaceManager.sessions.showPreviews`           | `true`              | Show the first words of each conversation           |
+| `agentWorkspaceManager.history.enableGlobalSharing`     | `false`             | Advanced: sharing across all projects               |
+| `agentWorkspaceManager.statusBar.showIdentityInTooltip` | `false`             | Show the e-mail address in the status bar tooltip   |
 
 ## Data & privacy
 
 1. **When data is accessed or transmitted.** Agent Workspace Manager (AWM) transmits no data to Intshar
-   Marketing Agency or to any third party, neither when you act nor in the background. When *you* start or
+   Marketing Agency or to any third party, neither when you act nor in the background. When _you_ start or
    resume a session, AWM launches Claude Code (installed by you). Claude Code then sends your prompts, code
-   and conversation context to Anthropic, or to the cloud provider you configured, under *your* account and
-   *that* provider's terms.
+   and conversation context to Anthropic, or to the cloud provider you configured, under _your_ account and
+   _that_ provider's terms.
 2. **Categories and scope.** AWM reads, only on your device: the account folders you register (names and
    paths); Claude Code session files in those folders (at most the first and last 64 KiB of each) to list and
    resume conversations; and the output of `claude --version` and, when you ask for a check,

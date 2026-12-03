@@ -4,12 +4,14 @@
 - Date: 2026-12-02
 
 ## Context
+
 Settings changes, history sharing, session import and restores must be reversible, survive crashes and
 reloads, and never lose data silently (§03 principles 6, 13, 14; §15 steps 1-14; §20).
 Closures cannot be persisted, so a crash between steps would leave an operation half-applied with no way
 to undo it.
 
 ## Decision
+
 - A transaction is persisted data: `{ operation, backupId, steps: [{ action, params, status }] }` in
   `~/.agent-workspace-manager/journals/<id>.json`, written before execution and after every step.
 - Behaviour lives in registered `StepHandler`s (`execute`/`undo`) keyed by `action`, so recovery after a
@@ -22,5 +24,6 @@ to undo it.
   recovery (rollback) to the user — never automatically.
 
 ## Consequences
+
 - Same-volume renames are required for moves; cross-device moves fail clearly instead of copying+deleting.
 - Quarantine and automatic backups need retention management (manual backups are never auto-deleted).

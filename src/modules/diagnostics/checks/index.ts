@@ -34,11 +34,7 @@ export const DIAGNOSTIC_CHECKS: readonly {
 
 export { accountPathRisks, type AccountPathRisk } from './accounts';
 export { BACKUP_INTEGRITY_TIMEOUT_MS } from './backups';
-export {
-  mentionsConfigDir,
-  SHELL_PROFILE_MAX_BYTES,
-  shellProfilePaths,
-} from './environment';
+export { mentionsConfigDir, SHELL_PROFILE_MAX_BYTES, shellProfilePaths } from './environment';
 export { MAX_LINK_SCAN_ENTRIES } from './history';
 export { TERMINAL_ENV_SETTINGS } from './settings';
 export { collisionRiskKinds, type CollisionRiskKind } from './workspace';

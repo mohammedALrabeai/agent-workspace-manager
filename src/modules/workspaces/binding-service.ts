@@ -83,7 +83,7 @@ function requireAccount(doc: RegistryDocument, accountId: string): void {
 function requireBinding(doc: RegistryDocument, bindingId: string): WorkspaceBindingRecord {
   const binding = doc.bindings.find((candidate) => candidate.id === bindingId);
   if (binding === undefined) {
-    throw new AwmError('AWM-VAL-001', { details: { field: 'bindingId', reason: 'not-found' } });
+    throw new AwmError('AWM-CFG-009', { details: { field: 'bindingId', reason: 'not-found' } });
   }
   return binding;
 }
@@ -315,7 +315,7 @@ export class RegistryWorkspaceBindingService implements WorkspaceBindingService,
         (other) => other.workspaceKey === identity.key && other.id !== bindingId,
       );
       if (occupied) {
-        throw new AwmError('AWM-VAL-001', {
+        throw new AwmError('AWM-CFG-010', {
           details: { field: 'workspace', reason: 'already-bound' },
         });
       }

@@ -6,6 +6,7 @@
   docs/research/COMPATIBILITY_LIMITATIONS.md §1.10, §4.6, §10.13; docs/research/LEGAL_COMPLIANCE.md §4
 
 ## Context
+
 The specification (§15) asks us to study symbolic links, junctions, controlled copies, read-only
 discovery, explicit import and project-level shared directories, and to choose the safest mechanism.
 Current Claude Code (2.1.33x) actively refuses or ignores links below `<config>/projects`: tool-result
@@ -17,6 +18,7 @@ cross-sign-in resumes. Resuming by absolute transcript path works across config 
 `--fork-session` the process keeps appending to the source account's file.
 
 ## Decision
+
 - **No symlinks, junctions or hard links anywhere** in history handling. No shared live folders.
 - **Isolated** (default): each account sees only its own sessions.
 - **Per-Project sharing** (opt-in, per workspace, explicit list of accounts): the Sessions view shows
@@ -38,6 +40,7 @@ cross-sign-in resumes. Resuming by absolute transcript path works across config 
   the content becomes the target account's data and is sent to Anthropic under that account when resumed.
 
 ## Consequences
+
 - Imports duplicate data (by design, explicit); histories can diverge afterwards.
 - No shared store whose retention can be emptied by another account's sweep.
 - The specification's symlink-based shared directory is intentionally not implemented; this deviation is

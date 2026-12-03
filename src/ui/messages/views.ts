@@ -1117,7 +1117,8 @@ function envSupported(check: DiagnosticCheck): string | undefined {
 function envInheritedConfigDir(check: DiagnosticCheck): string | undefined {
   const variable = text(check, 'variable');
   if (variable === undefined) return undefined;
-  if (check.severity === 'ok') return vscode.l10n.t('VS Code was not started with {0} set.', variable);
+  if (check.severity === 'ok')
+    return vscode.l10n.t('VS Code was not started with {0} set.', variable);
   const valid = flag(check, 'valid');
   if (valid === true) {
     return vscode.l10n.t(
@@ -1227,10 +1228,7 @@ function shellExportsConfigDir(check: DiagnosticCheck): string | undefined {
   }
   return scanned === 0
     ? vscode.l10n.t('No shell startup file was found.')
-    : vscode.l10n.t(
-        'No shell startup file sets CLAUDE_CONFIG_DIR (files checked: {0}).',
-        scanned,
-      );
+    : vscode.l10n.t('No shell startup file sets CLAUDE_CONFIG_DIR (files checked: {0}).', scanned);
 }
 
 // Accounts (per-account results carry { accountId, account }) ------------------------------------------
@@ -1388,7 +1386,10 @@ function settingsPanelConfigDirInvalid(check: DiagnosticCheck): string | undefin
     const configured = flag(check, 'configured');
     if (configured === undefined) return undefined;
     return configured
-      ? vscode.l10n.t('{0} sets a usable CLAUDE_CONFIG_DIR value for the Claude Code panel.', setting)
+      ? vscode.l10n.t(
+          '{0} sets a usable CLAUDE_CONFIG_DIR value for the Claude Code panel.',
+          setting,
+        )
       : vscode.l10n.t(
           '{0} sets no CLAUDE_CONFIG_DIR, so the Claude Code panel uses the default account.',
           setting,
@@ -1475,7 +1476,9 @@ function notBindableText(reason: string | undefined): string | undefined {
     case 'untitled-multi-root':
       return vscode.l10n.t('Save the workspace to assign an account to it.');
     case 'non-file':
-      return vscode.l10n.t('Only workspaces on the local file system can have an assigned account.');
+      return vscode.l10n.t(
+        'Only workspaces on the local file system can have an assigned account.',
+      );
     default:
       return undefined;
   }
@@ -1499,7 +1502,9 @@ function workspacePathCollision(check: DiagnosticCheck): string | undefined {
     );
   }
   return sharedWith === undefined
-    ? vscode.l10n.t('The path contains no characters that Claude Code replaces in its folder names.')
+    ? vscode.l10n.t(
+        'The path contains no characters that Claude Code replaces in its folder names.',
+      )
     : vscode.l10n.t(
         'No other assigned workspace shares the conversation folder of this workspace.',
       );
@@ -1948,11 +1953,12 @@ export function describeCheck(check: DiagnosticCheck): CheckDescription {
   }
   const subject = describer.subject?.(check);
   const title =
-    subject === undefined ? describer.title() : vscode.l10n.t('{0}: {1}', describer.title(), subject);
+    subject === undefined
+      ? describer.title()
+      : vscode.l10n.t('{0}: {1}', describer.title(), subject);
   const detail = describer.detail(check) ?? failedCheckText(check);
   return detail === undefined ? { title } : { title, detail };
 }
-
 
 // ------------------------------------------------------------------------------------------------
 // View notices (TreeView.message)

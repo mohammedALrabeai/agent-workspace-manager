@@ -909,6 +909,7 @@
     "build:e2e": "node scripts/build.mjs --e2e",
     "watch": "node scripts/build.mjs --watch",
     "typecheck": "tsc -p tsconfig.json --noEmit",
+    "typecheck:e2e": "tsc -p tests/e2e/tsconfig.json --noEmit",
     "typecheck:watch": "tsc -p tsconfig.json --noEmit --watch --preserveWatchOutput",
     "lint": "eslint .",
     "format": "prettier --write .",
@@ -920,13 +921,14 @@
     "test:compat": "vitest run --project compatibility",
     "test:all": "vitest run",
     "test:coverage": "vitest run --coverage",
-    "test:e2e": "npm run build:dev && npm run build:e2e && vscode-test",
+    "test:e2e": "npm run build:dev && npm run build:e2e && node scripts/e2e/run.mjs",
     "audit": "npm audit --audit-level=high",
     "secrets:scan": "node scripts/secret-scan.mjs",
     "l10n:export": "npx @vscode/l10n-dev export --outDir ./l10n ./src",
     "package": "vsce package --no-dependencies",
     "package:ls": "vsce ls --no-dependencies",
-    "verify": "npm run typecheck && npm run lint && npm run test:all && npm run secrets:scan"
+    "package:verify": "node scripts/verify-vsix.mjs",
+    "verify": "npm run typecheck && npm run typecheck:e2e && npm run lint && npm run format:check && npm run test:all && npm run secrets:scan"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
