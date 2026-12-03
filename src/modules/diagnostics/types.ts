@@ -14,7 +14,7 @@ export type CheckCategory =
   | 'recovery';
 
 /**
- * One diagnostic result. `id` is stable (e.g. "cli.version-supported") and is mapped to localized text
+ * One diagnostic result. `id` is stable (e.g. "cli.version-support") and is mapped to localized text
  * in the UI layer; `params` carries display-safe values (already redacted where needed).
  */
 export interface DiagnosticCheck {
@@ -43,7 +43,12 @@ export interface ReportExportOptions {
   /** Redact e-mails, user names and home paths (default true; preview shown before saving). */
   readonly redact: boolean;
   /** Localized titles for check ids (provided by the UI layer). */
-  readonly describe: (check: DiagnosticCheck) => { readonly title: string; readonly detail?: string };
+  readonly describe: (check: DiagnosticCheck) => {
+    readonly title: string;
+    readonly detail?: string;
+  };
+  /** Extra literal values to redact (e.g. known account e-mails and organization names). */
+  readonly secrets?: readonly string[];
 }
 
 export interface ReportExporter {

@@ -195,6 +195,10 @@ export const ERROR_DEFINITIONS = {
     summary: 'Cross-account access to this session is not allowed by the sharing policy.',
   },
   'AWM-SES-007': { category: 'session', summary: 'Session is in use by another process.' },
+  'AWM-SES-008': {
+    category: 'session',
+    summary: 'The conversation changed after the import was confirmed; review it again.',
+  },
   // Network
   'AWM-NET-001': { category: 'network', summary: 'Network is unavailable.' },
   // Validation

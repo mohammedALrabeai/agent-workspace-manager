@@ -67,6 +67,8 @@ export const CREDENTIAL_OVERRIDE_VARIABLES: readonly string[] = Object.freeze([
   'CLAUDE_CODE_OAUTH_TOKEN',
   'ANTHROPIC_PROFILE',
   'ANTHROPIC_FEDERATION_RULE_ID',
+  // Federation pair (COMPATIBILITY_LIMITATIONS.md §10.7, ACCOUNT_ISOLATION R5).
+  'ANTHROPIC_ORGANIZATION_ID',
 ]);
 
 /** Third-party providers: the folder's claude.ai sign-in stays unused (§4.3). */

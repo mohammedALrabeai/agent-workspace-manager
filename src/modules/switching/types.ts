@@ -61,7 +61,10 @@ export interface WindowAccountService {
    */
   initialize(): Promise<WindowAccountState>;
   /** Explicit selection for this window: applies terminals and verifies (reason 'switch'). */
-  select(accountId: string, source: 'manual' | 'workspace-binding' | 'default-account'): Promise<WindowAccountState>;
+  select(
+    accountId: string,
+    source: 'manual' | 'workspace-binding' | 'default-account',
+  ): Promise<WindowAccountState>;
   /** Removes this window's selection and its terminal environment. */
   clear(): Promise<WindowAccountState>;
   /** Re-verifies the selected account. */
@@ -89,7 +92,9 @@ export interface PanelAccountService {
    * settings transaction: baseline backup, merge preserving all other entries, read-back verification,
    * rollback on failure. Removes the entry for the default account. Callers must confirm first.
    */
-  apply(accountId: string): Promise<{ readonly backupId: string; readonly reloadRecommended: boolean }>;
+  apply(
+    accountId: string,
+  ): Promise<{ readonly backupId: string; readonly reloadRecommended: boolean }>;
   /** Restores the value that existed before this extension's last change in this profile. */
   restorePrevious(): Promise<void>;
 }

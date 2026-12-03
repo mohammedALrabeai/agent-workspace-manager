@@ -22,15 +22,25 @@ export interface RetentionInfo {
 export interface HistoryPolicyService {
   policyFor(workspace: WorkspaceRef): Promise<EffectivePolicy>;
   /** Per-project grant for explicitly selected accounts (callers obtained consent). */
-  enableProjectSharing(workspace: WorkspaceRef, accountIds: readonly string[]): Promise<ShareGrantRecord>;
+  enableProjectSharing(
+    workspace: WorkspaceRef,
+    accountIds: readonly string[],
+  ): Promise<ShareGrantRecord>;
   disableProjectSharing(workspace: WorkspaceRef): Promise<void>;
   /** Global grant (requires the advanced setting). */
   enableGlobalSharing(accountIds: readonly string[]): Promise<ShareGrantRecord>;
   disableGlobalSharing(): Promise<void>;
   /** May a session of `source` be shown to / imported into `target` for this workspace? */
-  isCrossAccountAllowed(workspace: WorkspaceRef, sourceAccountId: string, targetAccountId: string): Promise<boolean>;
+  isCrossAccountAllowed(
+    workspace: WorkspaceRef,
+    sourceAccountId: string,
+    targetAccountId: string,
+  ): Promise<boolean>;
   /** Accounts whose sessions the Sessions view may list for this window. */
-  visibleAccounts(workspace: WorkspaceRef | undefined, windowAccountId: string | undefined): Promise<readonly string[]>;
+  visibleAccounts(
+    workspace: WorkspaceRef | undefined,
+    windowAccountId: string | undefined,
+  ): Promise<readonly string[]>;
   retention(accountIds: readonly string[]): Promise<readonly RetentionInfo[]>;
   readonly onDidChange: Event<void>;
 }

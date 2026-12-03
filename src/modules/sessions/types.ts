@@ -6,7 +6,10 @@ export interface SessionQuery {
   readonly workspaceFolders: readonly string[];
   /** Accounts whose sessions may be listed (already filtered by the history policy). */
   readonly accountIds: readonly string[];
-  /** Account of this window; sessions of other accounts are marked foreign. */
+  /**
+   * Account of this window. Sessions whose location.accountId differs are "foreign" — the UI derives that
+   * flag by comparing the two ids (SessionSummary has no separate field).
+   */
   readonly windowAccountId?: string;
   readonly text?: string;
   readonly includeUnhealthy?: boolean;
@@ -30,7 +33,12 @@ export interface SessionCatalog {
   invalidate(): void;
 }
 
-export type ResumeWarning = 'possibly-in-use' | 'cwd-missing' | 'unsupported-cli' | 'old-cli-same-project-only';
+/**
+ * 'unsupported-cli' = CLI version unknown or older than the supported range (a MISSING executable is
+ * AWM-CMP-001, because no launch spec can be built).
+ */
+export type ResumeWarning =
+  'possibly-in-use' | 'cwd-missing' | 'unsupported-cli' | 'old-cli-same-project-only';
 
 export type ResumePlan =
   | {
@@ -71,7 +79,11 @@ export interface SessionImportPlan {
   readonly blockers: readonly ImportBlocker[];
   readonly warnings: readonly ImportWarning[];
   /** Copy method: exact source → destination pairs (transcript + allowed sidecars). */
-  readonly copies: ReadonlyArray<{ readonly source: string; readonly destination: string; readonly kind: 'file' | 'dir' }>;
+  readonly copies: ReadonlyArray<{
+    readonly source: string;
+    readonly destination: string;
+    readonly kind: 'file' | 'dir';
+  }>;
   readonly bytes: number;
   /** Fork method: the terminal that will run `--resume <path> --fork-session` as the target. */
   readonly forkSpec?: TerminalLaunchSpec;
@@ -94,7 +106,11 @@ export interface ResumeService {
 }
 
 export interface SessionImportService {
-  plan(session: SessionSummary, targetAccountId: string, method: ImportMethod): Promise<SessionImportPlan>;
+  plan(
+    session: SessionSummary,
+    targetAccountId: string,
+    method: ImportMethod,
+  ): Promise<SessionImportPlan>;
   /** Refuses plans with blockers. Fork: launches the terminal. Copy: backup + journal + rollback. */
   execute(plan: SessionImportPlan): Promise<ImportResult>;
 }
