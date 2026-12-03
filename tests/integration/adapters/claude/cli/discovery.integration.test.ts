@@ -27,7 +27,8 @@ import {
 } from '../../../../fixtures/fake-claude/harness';
 import { createTempDir, type TempDir } from '../../../../support/fakes';
 
-const posixOnly = process.platform === 'win32' ? it.skip : it;
+const isWindows = process.platform === 'win32';
+const posixOnly = isWindows ? it.skip : it;
 
 let tmp: TempDir;
 let home: string;
@@ -88,13 +89,19 @@ describe('discoverClaude with fake CLIs', () => {
     expect(invocations[0]?.argv).toEqual(['--version']);
     expect(invocations[0]?.configDir).toBe(probeDir);
     expect(invocations[0]?.claudeEnv).toEqual(['CLAUDE_CONFIG_DIR']);
-    expect(invocations[0]?.cwd).toBe(await realpath(probeDir));
+    // Compared as physical paths (macOS resolves /var, Windows keeps 8.3 short names in process.cwd()).
+    expect(await realpath(invocations[0]?.cwd ?? '')).toBe(await realpath(probeDir));
   });
 
-  it('prefers the newest of PATH, native installer and the official binary', async () => {
+  it('prefers the newest of PATH, a well-known install location and the official binary', async () => {
     const bin = join(tmp.path, 'bin');
     await createLauncher(bin, { version: '2.1.300' });
-    const native = await createLauncher(join(home, '.local', 'bin'), { version: '2.1.332' });
+    // The fake launcher is a script: `claude` on POSIX, `claude.cmd` on Windows. The well-known location
+    // of a `.cmd` launcher is npm's global folder (the native installer puts a claude.exe into .local\bin).
+    const [installDir, installSource] = isWindows
+      ? [join(home, 'AppData', 'Roaming', 'npm'), 'npm-global']
+      : [join(home, '.local', 'bin'), 'native-installer'];
+    const native = await createLauncher(installDir, { version: '2.1.332' });
     const official = await createLauncher(
       join(tmp.path, 'extension', 'resources', 'native-binary'),
       { version: '2.1.334' },
@@ -102,7 +109,7 @@ describe('discoverClaude with fake CLIs', () => {
     const installation = await discover({ env: { PATH: bin }, officialExtensionBinary: official });
     expect(installation.candidates.map((c) => [c.source, c.version?.raw])).toEqual([
       ['path', '2.1.300 (Claude Code)'],
-      ['native-installer', '2.1.332 (Claude Code)'],
+      [installSource, '2.1.332 (Claude Code)'],
       ['official-extension', '2.1.334 (Claude Code)'],
     ]);
     expect(installation.selected?.path).toBe(await realpath(official));

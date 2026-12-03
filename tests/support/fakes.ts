@@ -82,7 +82,12 @@ export interface TempDir {
 
 export async function createTempDir(prefix = 'awm-test-'): Promise<TempDir> {
   const path = await mkdtemp(join(tmpdir(), prefix));
-  return { path, cleanup: () => rm(path, { recursive: true, force: true }) };
+  // Retries: on Windows a folder cannot be removed while a process that was just terminated (or is
+  // about to exit) still has it as its working directory or holds a file in it open (EBUSY / EPERM).
+  return {
+    path,
+    cleanup: () => rm(path, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }),
+  };
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -401,6 +406,15 @@ export const ALL_CAPABILITIES: ClaudeCapabilities = {
   rtlPathsSafeOnWindows: true,
   noIdeAutoInstall: true,
 };
+
+/**
+ * A Claude Code executable path that is fully qualified under the HOST's path rules. Harnesses that
+ * wire the real services with the host platform (real file system) must use it: the launch-spec builder
+ * and the session services refuse an executable that is not absolute for their platform, and the POSIX
+ * default of `installation()` is not absolute on Windows. Nothing is ever started from this path.
+ */
+export const HOST_CLAUDE_EXECUTABLE =
+  process.platform === 'win32' ? 'C:\\Program Files\\Claude\\claude.exe' : '/usr/local/bin/claude';
 
 export function installation(
   version = '2.1.334',

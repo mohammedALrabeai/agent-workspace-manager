@@ -103,17 +103,28 @@ describe('importAccountArgs', () => {
   it('accepts { default: true } and { path } with optional extras', () => {
     expect(importAccountArgs({ default: true })).toEqual({ source: { kind: 'default' } });
     expect(
-      importAccountArgs({
-        path: '/home/tester/.claude-x',
-        label: 'X',
-        color: 'red',
-        rememberIdentity: false,
-      }),
+      importAccountArgs(
+        { path: '/home/tester/.claude-x', label: 'X', color: 'red', rememberIdentity: false },
+        'linux',
+      ),
     ).toEqual({
       source: { kind: 'path', path: '/home/tester/.claude-x' },
       label: 'X',
       color: 'red',
       rememberIdentity: false,
+    });
+  });
+
+  it('judges the path by the rules of the given platform (default: the host)', () => {
+    const windowsPath = 'C:\\Users\\tester\\.claude-x';
+    expect(importAccountArgs({ path: windowsPath }, 'win32')).toEqual({
+      source: { kind: 'path', path: windowsPath },
+    });
+    expect(importAccountArgs({ path: windowsPath }, 'darwin')).toBeUndefined();
+    expect(importAccountArgs({ path: '/home/tester/.claude-x' }, 'win32')).toBeUndefined();
+    const hostPath = process.platform === 'win32' ? windowsPath : '/home/tester/.claude-x';
+    expect(importAccountArgs({ path: hostPath })).toEqual({
+      source: { kind: 'path', path: hostPath },
     });
   });
 

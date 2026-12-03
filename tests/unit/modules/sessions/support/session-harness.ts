@@ -47,9 +47,11 @@ import {
   FakeSettingsPort,
   FakeTerminalPort,
   MemoryRegistryStore,
+  HOST_CLAUDE_EXECUTABLE,
   ScriptedAuthStatusRunner,
   createTempDir,
   fixedClock,
+  installation,
   sequentialIds,
   type FakeClock,
   type TempDir,
@@ -149,7 +151,8 @@ export class SessionHarness {
   readonly registry: MemoryRegistryStore;
   readonly settingsPort = new FakeSettingsPort();
   readonly settings: ConfigurationExtensionSettings;
-  readonly runtime = new FakeClaudeRuntime();
+  /** The services apply the host's path rules, so the fake CLI path is absolute for the host. */
+  readonly runtime = new FakeClaudeRuntime(installation(undefined, HOST_CLAUDE_EXECUTABLE));
   readonly terminal = new FakeTerminalPort();
   readonly history = new ScriptedHistoryPolicy();
   readonly accountService: RegistryAccountService;

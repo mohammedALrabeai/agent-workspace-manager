@@ -84,6 +84,15 @@ export function writeLinkedWorktree(
 }
 
 /**
+ * A path as git writes it into a config file: with forward slashes on every platform. A backslash starts
+ * an escape sequence in git's config syntax, so a raw Windows path ("..\\..\\lib") would make the whole
+ * file malformed - for git as well as for the extension's reader.
+ */
+export function gitConfigPath(value: string): string {
+  return value.split(path.sep).join('/');
+}
+
+/**
  * A repository whose git directory lives elsewhere (submodule in <super>/.git/modules/<name>, or
  * `git init --separate-git-dir`): <folder>/.git is a gitfile and core.worktree names the folder.
  */
@@ -96,7 +105,7 @@ export function writeSeparateGitDir(
   const worktree =
     options.worktree === null
       ? ''
-      : `[core]\n\tworktree = ${options.worktree ?? path.relative(gitDir, folder)}\n`;
+      : `[core]\n\tworktree = ${gitConfigPath(options.worktree ?? path.relative(gitDir, folder))}\n`;
   writeGitDirectory(gitDir, `${gitConfig(options.originUrl)}${worktree}`);
   writeText(path.join(folder, '.git'), `gitdir: ${path.relative(folder, gitDir)}\n`);
   return gitDir;

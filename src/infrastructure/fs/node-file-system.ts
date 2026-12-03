@@ -74,6 +74,8 @@ const HARD_LINKS_UNSUPPORTED: ErrnoSet = new Set([
 const DIRECTORY_LINKS_UNSUPPORTED: ErrnoSet = new Set(['EPERM', 'ENOTSUP', 'EOPNOTSUPP', 'ENOSYS']);
 /** rmdir refused an entry that is not a directory (libuv's Windows rmdir reports ENOENT for it). */
 const RMDIR_NOT_A_DIRECTORY: ErrnoSet = new Set(['ENOTDIR', 'ENOENT']);
+/** Separators of the paths Node works with on this host ("\\" and "/" on Windows, "/" elsewhere). */
+const HOST_SEPARATORS = path.sep === '\\' ? /[\\/]+/ : /\/+/;
 
 export interface NodeFileSystemOptions {
   /** Platform whose rules apply (default: the host). Injected so platform branches are testable anywhere. */
@@ -568,12 +570,7 @@ export class NodeFileSystem implements FileSystem {
     const canonicalDestination = await this.canonicalize(destination);
     // Folding case here can only cause extra refusals, which is the safe direction.
     if (
-      containment(
-        canonicalDestination.path,
-        canonicalSource.path,
-        this.isWindows,
-        this.foldsCase,
-      ) !== 'outside'
+      containment(canonicalDestination.path, canonicalSource.path, this.foldsCase) !== 'outside'
     ) {
       throw invalid('destination-inside-source');
     }
@@ -625,11 +622,10 @@ export class NodeFileSystem implements FileSystem {
   }
 
   private async isStrictlyInsideRoot(candidate: string, root: CanonicalRoot): Promise<boolean> {
-    if (containment(candidate, root.path, this.isWindows, false) === 'inside') return true;
-    if (!this.foldsCase || containment(candidate, root.path, this.isWindows, true) !== 'inside')
-      return false;
+    if (containment(candidate, root.path, false) === 'inside') return true;
+    if (!this.foldsCase || containment(candidate, root.path, true) !== 'inside') return false;
     // Same spelling ignoring case: accept only if that ancestor really is the root directory.
-    const ancestor = ancestorWithSegmentsOf(candidate, root.path, this.isWindows);
+    const ancestor = ancestorWithSegmentsOf(candidate, root.path);
     return hasIdentity(await lstatOrUndefined(ancestor), root.identity);
   }
 
@@ -947,26 +943,28 @@ async function createLink(
 function containment(
   child: string,
   root: string,
-  windows: boolean,
   foldCase: boolean,
 ): 'same' | 'inside' | 'outside' {
-  const childSegments = segmentsOf(child, windows, foldCase);
-  const rootSegments = segmentsOf(root, windows, foldCase);
+  const childSegments = segmentsOf(child, foldCase);
+  const rootSegments = segmentsOf(root, foldCase);
   if (childSegments.length < rootSegments.length) return 'outside';
   if (!rootSegments.every((segment, index) => childSegments[index] === segment)) return 'outside';
   return childSegments.length === rootSegments.length ? 'same' : 'inside';
 }
 
-function segmentsOf(value: string, windows: boolean, foldCase: boolean): string[] {
-  const segments = value.split(windows ? /[\\/]+/ : /\/+/).filter((segment) => segment.length > 0);
+/**
+ * Segments of a canonical HOST path. The separators are the host's, whatever platform rules were
+ * injected: these are the paths handed to Node, and a POSIX file name may contain a backslash.
+ */
+function segmentsOf(value: string, foldCase: boolean): string[] {
+  const segments = value.split(HOST_SEPARATORS).filter((segment) => segment.length > 0);
   return foldCase ? segments.map((segment) => segment.toLowerCase()) : segments;
 }
 
 /** The ancestor of `candidate` that has as many segments as `root`. */
-function ancestorWithSegmentsOf(candidate: string, root: string, windows: boolean): string {
+function ancestorWithSegmentsOf(candidate: string, root: string): string {
   let ancestor = candidate;
-  const extra =
-    segmentsOf(candidate, windows, false).length - segmentsOf(root, windows, false).length;
+  const extra = segmentsOf(candidate, false).length - segmentsOf(root, false).length;
   for (let step = 0; step < extra; step += 1) ancestor = path.dirname(ancestor);
   return ancestor;
 }

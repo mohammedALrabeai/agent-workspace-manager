@@ -33,7 +33,7 @@ import {
   type SessionImportPlan,
   type SessionImportServiceDeps,
 } from '../../../../src/modules/sessions';
-import { installation } from '../../../support/fakes';
+import { HOST_CLAUDE_EXECUTABLE, installation } from '../../../support/fakes';
 import {
   TranscriptBuilder,
   createFileHistoryDir,
@@ -200,7 +200,7 @@ describe('plan', () => {
     });
     expect(plan.forkSpec).toMatchObject({
       name: 'Claude Code · Client B',
-      executable: '/usr/local/bin/claude',
+      executable: HOST_CLAUDE_EXECUTABLE,
       args: ['--resume', written.file, '--fork-session'],
       cwd: app,
     });
@@ -361,7 +361,7 @@ describe('plan', () => {
 
     it('blocks forks with a CLI that cannot resume by transcript path (copies need no CLI)', async () => {
       const { summary } = await sessionOfA();
-      h.runtime.installationValue = installation('2.1.300');
+      h.runtime.installationValue = installation('2.1.300', HOST_CLAUDE_EXECUTABLE);
       h.runtime.capabilitiesValue = capabilitiesFor({ major: 2, minor: 1, patch: 300 });
       expect(await blockersOf(summary, 'fork')).toEqual(['unsupported-cli']);
       h.runtime.installationValue = { candidates: [], selectionReason: 'none' };
@@ -919,7 +919,7 @@ describe('execute: refusals', () => {
 
   it('maps an old CLI to AWM-CMP-002 and a missing CLI to AWM-CMP-001', async () => {
     const { summary } = await sessionOfA();
-    h.runtime.installationValue = installation('2.1.300');
+    h.runtime.installationValue = installation('2.1.300', HOST_CLAUDE_EXECUTABLE);
     h.runtime.capabilitiesValue = capabilitiesFor({ major: 2, minor: 1, patch: 300 });
     await refuses(summary, 'fork', 'AWM-CMP-002');
     h.runtime.installationValue = { candidates: [], selectionReason: 'none' };

@@ -20,8 +20,29 @@ import type { ProcessSpec } from '../../../../src/infrastructure/process/types';
 
 const NODE = process.execPath;
 const IS_WINDOWS = process.platform === 'win32';
+/**
+ * Variables libuv passes to every child on Windows when the child's environment lacks them, copied from
+ * THIS process (uv_spawn "required_vars"); the first six are not on the strict allow-list.
+ */
+const LIBUV_WINDOWS_REQUIRED = [
+  'HOMEDRIVE',
+  'HOMEPATH',
+  'LOGONSERVER',
+  'SYSTEMDRIVE',
+  'USERDOMAIN',
+  'USERNAME',
+  'PATH',
+  'SYSTEMROOT',
+  'TEMP',
+  'USERPROFILE',
+  'WINDIR',
+];
 /** Variables the OS or Node.js add to every child on their own (not inherited through the runner). */
-const RUNTIME_INJECTED = new Set(['__CF_USER_TEXT_ENCODING', 'NODE_V8_COVERAGE']);
+const RUNTIME_INJECTED = new Set([
+  '__CF_USER_TEXT_ENCODING',
+  'NODE_V8_COVERAGE',
+  ...(IS_WINDOWS ? LIBUV_WINDOWS_REQUIRED : []),
+]);
 
 const RUNNER_SOURCE = fileURLToPath(
   new URL('../../../../src/infrastructure/process/node-process-runner.ts', import.meta.url),
@@ -421,12 +442,26 @@ describe.skipIf(!IS_WINDOWS)('Windows batch shims through the real cmd.exe', () 
   });
 
   it('treats environment names case-insensitively', async () => {
+    // Observed on a variable of the test's own: libuv gives PATH (and the other LIBUV_WINDOWS_REQUIRED
+    // variables) back to a child whose environment lacks it, so removing PATH cannot be observed.
     const script =
-      "process.stdout.write(JSON.stringify(Object.keys(process.env).filter((k) => k.toUpperCase() === 'PATH')))";
-    const result = await new NodeProcessRunner().run(
-      nodeSpec(script, { env: { path: undefined } }),
+      "process.stdout.write(JSON.stringify(Object.entries(process.env).filter(([k]) => k.toUpperCase() === 'AWM_TEST_CASE')))";
+    const runner = new NodeProcessRunner({ baseEnv: { ...process.env, Awm_Test_Case: 'base' } });
+    const inherited = await runner.run(nodeSpec(script));
+    expect(JSON.parse(inherited.stdout)).toEqual([['Awm_Test_Case', 'base']]);
+    const removed = await runner.run(nodeSpec(script, { env: { AWM_TEST_CASE: undefined } }));
+    expect(JSON.parse(removed.stdout)).toEqual([]);
+    const replaced = await runner.run(nodeSpec(script, { env: { awm_test_case: 'overlay' } }));
+    expect(JSON.parse(replaced.stdout)).toEqual([['awm_test_case', 'overlay']]);
+    // PATH itself: the spelling of the base environment (usually "Path") is gone; the only one a child
+    // may still see is the upper-case copy libuv adds.
+    const paths = await new NodeProcessRunner().run(
+      nodeSpec(
+        "process.stdout.write(JSON.stringify(Object.keys(process.env).filter((k) => k.toUpperCase() === 'PATH')))",
+        { env: { path: undefined } },
+      ),
     );
-    expect(JSON.parse(result.stdout)).toEqual([]);
+    expect((JSON.parse(paths.stdout) as string[]).filter((key) => key !== 'PATH')).toEqual([]);
   });
 
   it('settles after a timeout even when the shim leaves its child holding the pipes', async () => {

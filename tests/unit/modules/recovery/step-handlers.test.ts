@@ -107,7 +107,12 @@ describe('createBuiltInStepHandlers', () => {
     const cases: Array<[string, unknown, string, string]> = [
       [STEP_ACTIONS.mkdir, {}, 'path', 'missing'],
       [STEP_ACTIONS.mkdir, { path: 'relative' }, 'path', 'not-absolute'],
-      [STEP_ACTIONS.mkdir, { path: '/a/../b' }, 'path', 'parent-segment'],
+      [
+        STEP_ACTIONS.mkdir,
+        { path: `${abs('a')}${path.sep}..${path.sep}b` },
+        'path',
+        'parent-segment',
+      ],
       [STEP_ACTIONS.mkdir, null, 'params', 'not-an-object'],
       [STEP_ACTIONS.mkdir, ['x'], 'params', 'not-an-object'],
       [STEP_ACTIONS.move, { from: abs('a') }, 'to', 'missing'],

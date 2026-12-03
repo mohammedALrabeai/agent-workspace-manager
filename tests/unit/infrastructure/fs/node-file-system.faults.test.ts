@@ -364,7 +364,9 @@ describe('removeOwned case folding', () => {
     vi.mocked(fsp.realpath).mockImplementation(async (target) => String(target));
     vi.mocked(fsp.lstat).mockImplementation(async (target, options) => {
       const real = await actualFs.lstat(target, options);
-      return String(target) === lookalike ? withIno(real as fs.Stats, Number(real.ino) + 1) : real;
+      // Not "ino + 1": NTFS file ids often exceed 2^53, where adding 1 to a double changes nothing.
+      const otherIno = Number(real.ino) === 1 ? 2 : 1;
+      return String(target) === lookalike ? withIno(real as fs.Stats, otherIno) : real;
     });
     await expectAwmError(
       darwinFs.removeOwned(path.join(lookalike, 'x.txt'), { roots: [root] }),

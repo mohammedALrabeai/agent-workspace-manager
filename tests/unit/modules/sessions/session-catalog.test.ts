@@ -460,7 +460,13 @@ describe('recorded cwd versus folder names', () => {
       logger: h.logger,
     });
     const q = query({ workspaceFolders: [long], accountIds: [h.a.id] });
-    expect((await linuxRules.list(q)).sessions).toEqual([]);
+    // Linux rules read POSIX paths only: on a Windows host the temp folder ("C:\\...") is not an absolute
+    // path for them, so the case-sensitive half runs where the host's paths are POSIX paths.
+    if (isWindows) {
+      await expectAwmError(linuxRules.list(q), 'AWM-VAL-001');
+    } else {
+      expect((await linuxRules.list(q)).sessions).toEqual([]);
+    }
     if (h.platform.info.id !== 'linux') {
       expect((await h.catalog.list(q)).sessions.map((s) => s.sessionId)).toEqual([
         variant.sessionId,

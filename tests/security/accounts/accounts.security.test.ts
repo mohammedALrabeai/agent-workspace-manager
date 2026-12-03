@@ -106,7 +106,11 @@ describe('labels cannot inject or traverse', () => {
       rememberIdentity: false,
     });
     expect(record.label).toBe('line break and tab');
-    expect(JSON.stringify(await h.registry.read())).not.toMatch(/\\[nrt]/);
+    // JSON text holds a line break or tab as the escape \n, \r or \t. Escaped backslashes are removed
+    // first: in the JSON text of a Windows path (C:\\Users\\runner) the second backslash of a pair is
+    // followed by an ordinary letter, which is not such an escape.
+    const stored = JSON.stringify(await h.registry.read()).replaceAll('\\\\', '');
+    expect(stored).not.toMatch(/\\[nrt]/);
   });
 
   it('keeps every new folder a direct child of the accounts root with a safe ASCII name', async () => {

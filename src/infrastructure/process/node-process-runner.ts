@@ -31,7 +31,14 @@ export const STDIO_DRAIN_MS = 2_000;
 /** Largest delay setTimeout supports; longer delays would fire immediately. */
 const MAX_TIMER_DELAY_MS = 2_147_483_647;
 
-/** Variables a 'strict' environment starts from (matched case-insensitively on Windows). */
+/**
+ * Variables a 'strict' environment starts from (matched case-insensitively on Windows).
+ *
+ * Windows only: libuv itself completes every child environment with HOMEDRIVE, HOMEPATH, LOGONSERVER,
+ * PATH, SYSTEMDRIVE, SYSTEMROOT, TEMP, USERDOMAIN, USERNAME, USERPROFILE and WINDIR when they are missing,
+ * copied from the extension host process (uv_spawn "required_vars"). A strict environment therefore
+ * still carries those there, and an overlay can replace but never remove them.
+ */
 export const STRICT_ENV_ALLOWLIST: readonly string[] = [
   'PATH',
   'Path',

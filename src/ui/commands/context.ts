@@ -2,9 +2,11 @@
  * Shared plumbing of the command handlers: the context every handler receives and small helpers for the
  * current window (workspace identity, window account, progress). Handlers never keep state of their own.
  */
+import type { PlatformPath } from 'node:path';
 import * as vscode from 'vscode';
 import type { AccountView } from '../../modules/accounts/types';
 import type { WorkspaceRef } from '../../modules/history/types';
+import { pathLibrary } from '../../modules/workspaces/workspace-identity';
 import type { CommandId } from '../../shared/ids';
 import type { AppServices } from '../app-services';
 import { WORKBENCH_COMMANDS } from '../notifications/error-presenter';
@@ -39,6 +41,14 @@ export async function currentWorkspaceRef(ctx: CommandContext): Promise<Workspac
 export async function canonicalWorkspaceFolders(ctx: CommandContext): Promise<readonly string[]> {
   const { folders } = ctx.services.workspace.describe();
   return Promise.all(folders.map((folder) => ctx.services.platform.paths.canonicalize(folder)));
+}
+
+/**
+ * `node:path` flavour of the platform the services were created for. Commands build and split paths with
+ * it instead of the host's `node:path`, so path syntax always follows the injected PlatformAdapter.
+ */
+export function platformPath(ctx: CommandContext): PlatformPath {
+  return pathLibrary(ctx.services.platform.info.id);
 }
 
 /** Home-relative display form of a path ("~/…"). */

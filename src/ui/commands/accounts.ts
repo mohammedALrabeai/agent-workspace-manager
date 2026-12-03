@@ -4,7 +4,6 @@
  * re-resolved through the AccountService; folders are never taken from arguments except the folder an
  * import was explicitly asked for, which is validated and confirmed by the user first.
  */
-import { basename, join } from 'node:path';
 import * as vscode from 'vscode';
 import { isAwmError } from '../../core/errors';
 import { MAX_LABEL_LENGTH, type ConfigDirRef } from '../../domain/account';
@@ -29,6 +28,7 @@ import {
   accountFolder,
   displayPath,
   documentEnvironment,
+  platformPath,
   revealInOS,
   windowAccountId,
   type CommandContext,
@@ -219,7 +219,10 @@ function sourceText(source: DiscoverySource): string {
   }
 }
 
-function discoveredItem(folder: DiscoveredFolder): ValueItem<DiscoveredFolder> {
+function discoveredItem(
+  ctx: CommandContext,
+  folder: DiscoveredFolder,
+): ValueItem<DiscoveredFolder> {
   const isDefault = folder.configDir.kind === 'default';
   const facts = [
     ...folder.sources.map(sourceText),
@@ -230,7 +233,7 @@ function discoveredItem(folder: DiscoveredFolder): ValueItem<DiscoveredFolder> {
         : m.noClaudeFiles(),
   ];
   return {
-    label: isDefault ? m.importDefault() : plain(basename(folder.displayPath)),
+    label: isDefault ? m.importDefault() : plain(platformPath(ctx).basename(folder.displayPath)),
     description: facts.join(' · '),
     detail: isDefault ? m.importDefaultDetail() : plain(folder.displayPath),
     iconPath: new vscode.ThemeIcon(isDefault ? 'home' : 'folder'),
@@ -241,7 +244,7 @@ function discoveredItem(folder: DiscoveredFolder): ValueItem<DiscoveredFolder> {
 type SourceChoice =
   { readonly kind: 'folder'; readonly configDir: ConfigDirRef } | { readonly kind: 'browse' };
 
-async function chooseFolder(): Promise<ConfigDirRef | undefined> {
+async function chooseFolder(ctx: CommandContext): Promise<ConfigDirRef | undefined> {
   const picked = await vscode.window.showOpenDialog({
     canSelectFiles: false,
     canSelectFolders: true,
@@ -250,14 +253,16 @@ async function chooseFolder(): Promise<ConfigDirRef | undefined> {
     openLabel: m.importDialogButton(),
   });
   const uri = picked?.[0];
-  return uri === undefined ? undefined : { kind: 'custom', path: validateAbsolutePath(uri.fsPath) };
+  return uri === undefined
+    ? undefined
+    : { kind: 'custom', path: validateAbsolutePath(uri.fsPath, ctx.services.platform.info.id) };
 }
 
 async function pickImportSource(ctx: CommandContext): Promise<ConfigDirRef | undefined> {
   const found = (await ctx.services.accounts.discover()).filter((folder) => !folder.alreadyManaged);
   const items: Array<ValueItem<SourceChoice>> = [
     ...found.map((folder) => {
-      const item = discoveredItem(folder);
+      const item = discoveredItem(ctx, folder);
       return { ...item, value: { kind: 'folder', configDir: folder.configDir } as const };
     }),
     {
@@ -274,11 +279,12 @@ async function pickImportSource(ctx: CommandContext): Promise<ConfigDirRef | und
     ignoreFocusOut: true,
   });
   if (choice === undefined) return undefined;
-  return choice.value.kind === 'browse' ? chooseFolder() : choice.value.configDir;
+  return choice.value.kind === 'browse' ? chooseFolder(ctx) : choice.value.configDir;
 }
 
-function suggestedLabel(configDir: ConfigDirRef): string | undefined {
-  const suggestion = configDir.kind === 'default' ? m.defaultLabel() : basename(configDir.path);
+function suggestedLabel(ctx: CommandContext, configDir: ConfigDirRef): string | undefined {
+  const suggestion =
+    configDir.kind === 'default' ? m.defaultLabel() : platformPath(ctx).basename(configDir.path);
   try {
     return validateLabel(suggestion);
   } catch {
@@ -291,7 +297,7 @@ async function importFrom(
   configDir: ConfigDirRef,
   args: Omit<ImportAccountArgs, 'source'> | undefined,
 ): Promise<void> {
-  const suggestion = suggestedLabel(configDir);
+  const suggestion = suggestedLabel(ctx, configDir);
   const label = await labelFor(args?.label, {
     title: m.importTitle(),
     prompt: m.importLabelPrompt(),
@@ -316,7 +322,7 @@ async function importFrom(
 }
 
 async function importAccount(ctx: CommandContext, arg: unknown): Promise<void> {
-  const args = importAccountArgs(arg);
+  const args = importAccountArgs(arg, ctx.services.platform.info.id);
   const configDir =
     args === undefined ? await pickImportSource(ctx) : await confirmImportSource(ctx, args.source);
   if (configDir === undefined) return;
@@ -329,7 +335,7 @@ async function discoverAccounts(ctx: CommandContext): Promise<void> {
   if (found.length === 0) return notifyInfo(m.discoverNone());
   if (found.every((folder) => folder.alreadyManaged)) return notifyInfo(m.discoverAllManaged());
   const choice = await pickValue(
-    found.map((folder) => discoveredItem(folder)),
+    found.map((folder) => discoveredItem(ctx, folder)),
     { title: m.discoverTitle(), placeHolder: m.discoverPlaceholder(), matchOnDetail: true },
   );
   if (choice === undefined) return;
@@ -444,7 +450,7 @@ async function archiveAccountFolder(ctx: CommandContext, arg: unknown): Promise<
   if (!view.directoryExists) return notifyWarning(m.folderMissing(label));
   const folder = plain(displayPath(ctx, configDir.path));
   // The fs.quarantine step moves the folder to <quarantine>/<STEP_QUARANTINE_LABEL>/<name>.
-  const archiveFolder = join(ctx.services.quarantineRoot, STEP_QUARANTINE_LABEL);
+  const archiveFolder = platformPath(ctx).join(ctx.services.quarantineRoot, STEP_QUARANTINE_LABEL);
   const choice = await vscode.window.showWarningMessage(
     m.archiveConfirm(label),
     {
@@ -504,7 +510,7 @@ async function removeAndArchive(
   }
   return notifyInfo(m.archived(label), {
     title: m.revealArchived(),
-    run: () => revealInOS(join(archiveFolder, name)),
+    run: () => revealInOS(platformPath(ctx).join(archiveFolder, name)),
   });
 }
 

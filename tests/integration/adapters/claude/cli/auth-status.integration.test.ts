@@ -96,8 +96,9 @@ describe('auth status against the fake CLI', () => {
     const [invocation] = await readInvocations(account.path);
     expect(invocation?.argv).toEqual(['auth', 'status', '--json']);
     expect(invocation?.configDir).toBe(account.path);
-    // A child's process.cwd() is the physical path (macOS: /private/var/...).
-    expect(invocation?.cwd).toBe(await realpath(cwd));
+    // Compared as physical paths: a child's process.cwd() is resolved on macOS (/private/var/...) and
+    // keeps the spelling it was started with on Windows (8.3 short names such as RUNNER~1).
+    expect(await realpath(invocation?.cwd ?? '')).toBe(await realpath(cwd));
   });
 
   it('reports a signed-out account (exit 1) and has the CLI side effect of creating .claude.json', async () => {

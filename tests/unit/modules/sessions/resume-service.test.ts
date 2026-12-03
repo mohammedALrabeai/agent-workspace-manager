@@ -11,7 +11,7 @@ import { capabilitiesFor } from '../../../../src/adapters/claude/cli';
 import type { ClaudeInstallation } from '../../../../src/adapters/claude/types';
 import type { SessionSummary } from '../../../../src/domain/session';
 import { DefaultResumeService, IN_USE_WINDOW_MS } from '../../../../src/modules/sessions';
-import { claudeVersion, installation } from '../../../support/fakes';
+import { HOST_CLAUDE_EXECUTABLE, claudeVersion, installation } from '../../../support/fakes';
 import { testUuid } from '../../../fixtures/transcripts/builder';
 import { expectAwmError } from '../../../fixtures/transcripts/support';
 import { SessionHarness, type WrittenSession } from './support/session-harness';
@@ -38,7 +38,7 @@ afterEach(async () => {
 
 function withVersion(raw: string): void {
   const [major = 0, minor = 0, patch = 0] = raw.split('.').map(Number);
-  h.runtime.installationValue = installation(raw);
+  h.runtime.installationValue = installation(raw, HOST_CLAUDE_EXECUTABLE);
   h.runtime.capabilitiesValue = capabilitiesFor({ major, minor, patch });
 }
 
@@ -51,7 +51,7 @@ describe('planResume (same account)', () => {
       warnings: [],
       spec: {
         name: 'Claude Code · Client A',
-        executable: '/usr/local/bin/claude',
+        executable: HOST_CLAUDE_EXECUTABLE,
         args: ['--resume', written.sessionId],
         cwd: app,
       },
@@ -126,7 +126,7 @@ describe('planResume (same account)', () => {
     expect(unknownCapabilities.kind === 'same-account' && unknownCapabilities.warnings).toEqual([
       'unsupported-cli',
     ]);
-    const candidate = { path: '/usr/local/bin/claude', source: 'path' as const };
+    const candidate = { path: HOST_CLAUDE_EXECUTABLE, source: 'path' as const };
     const noVersion: ClaudeInstallation = {
       selected: candidate,
       candidates: [candidate],
@@ -226,7 +226,7 @@ describe('continueLatestSpec', () => {
     const spec = await h.resume.continueLatestSpec(h.b.id, app);
     expect(spec).toMatchObject({
       name: 'Claude Code · Client B',
-      executable: '/usr/local/bin/claude',
+      executable: HOST_CLAUDE_EXECUTABLE,
       args: ['--continue'],
       cwd: app,
     });

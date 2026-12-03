@@ -26,6 +26,7 @@ import {
   typicalSession,
 } from '../../fixtures/transcripts/builder';
 import { expectAwmError } from '../../fixtures/transcripts/support';
+import { HOST_CLAUDE_EXECUTABLE } from '../../support/fakes';
 import {
   SessionHarness,
   type WrittenSession,
@@ -285,7 +286,7 @@ describe('fork command', () => {
     expect(path.isAbsolute(spec.args[1] ?? '')).toBe(true);
     expect(spec.env.CLAUDE_CONFIG_DIR).toBe(h.b.configDir);
     expect(spec.env.CLAUDE_CONFIG_DIR).not.toBe(h.a.configDir);
-    expect(spec.executable).toBe('/usr/local/bin/claude');
+    expect(spec.executable).toBe(HOST_CLAUDE_EXECUTABLE);
     await h.importService.execute(plan);
     expect(h.terminal.launched[0]?.spec.args).toContain('--fork-session');
     const sameAccount = await h.importService.plan(await h.summaryOf(own), h.a.id, 'fork');

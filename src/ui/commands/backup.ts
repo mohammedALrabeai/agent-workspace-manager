@@ -6,7 +6,6 @@
  * 'global' target). Interrupted operations are rolled back or marked resolved only on request; the views
  * recount them afterwards, whatever the outcome.
  */
-import { join } from 'node:path';
 import * as vscode from 'vscode';
 import { AwmError } from '../../core/errors';
 import type {
@@ -36,6 +35,7 @@ import {
 import {
   displayPath,
   documentEnvironment,
+  platformPath,
   revealInOS,
   withNotificationProgress,
   type CommandContext,
@@ -107,7 +107,7 @@ async function createBackup(ctx: CommandContext): Promise<void> {
       kind: 'manual',
       operation: 'manual',
       description,
-      paths: [join(ctx.services.dataRoot, REGISTRY_FILE_NAME)],
+      paths: [platformPath(ctx).join(ctx.services.dataRoot, REGISTRY_FILE_NAME)],
       settings: [settingsSnapshotEntry({ key: settingKey, value: userValue })],
     }),
   );

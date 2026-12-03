@@ -32,6 +32,8 @@ import {
 } from './recovery-test-support';
 
 const tmp = useTempDir('awm-quarantine-');
+/** Root of a fully qualified host path: "/" on POSIX, the current drive ("C:\\") on Windows. */
+const HOST_ROOT = path.parse(process.cwd()).root;
 const posixIt = it.skipIf(isWindowsHost);
 
 interface Setup {
@@ -68,8 +70,8 @@ describe('path helpers', () => {
     ['', 'missing'],
     ['relative/dir', 'not-absolute'],
     [`${path.sep}a\0b`, 'nul-byte'],
-    [`${path.sep}x${path.sep}..${path.sep}etc`, 'parent-segment'],
-    ['/x/../etc', 'parent-segment'],
+    [`${HOST_ROOT}x${path.sep}..${path.sep}etc`, 'parent-segment'],
+    [`${HOST_ROOT.replace(/\\/g, '/')}x/../etc`, 'parent-segment'],
   ])('requireAbsolutePath rejects %j (%s)', (value, reason) => {
     const error = (() => {
       try {

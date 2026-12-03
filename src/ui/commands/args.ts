@@ -134,24 +134,30 @@ export interface ImportAccountArgs {
   readonly rememberIdentity?: boolean;
 }
 
-function importSourceOf(record: ArgRecord): ImportSource | undefined {
+function importSourceOf(record: ArgRecord, platform: NodeJS.Platform): ImportSource | undefined {
   const hasDefault = record.default !== undefined;
   const hasPath = record.path !== undefined;
   if (hasDefault === hasPath) return undefined;
   if (hasDefault) return record.default === true ? { kind: 'default' } : undefined;
   if (typeof record.path !== 'string') return undefined;
   try {
-    return { kind: 'path', path: validateAbsolutePath(record.path) };
+    return { kind: 'path', path: validateAbsolutePath(record.path, platform) };
   } catch {
     return undefined;
   }
 }
 
-/** `{ default: true }` or `{ path }`, each with optional `label`, `color` and `rememberIdentity`. */
-export function importAccountArgs(arg: unknown): ImportAccountArgs | undefined {
+/**
+ * `{ default: true }` or `{ path }`, each with optional `label`, `color` and `rememberIdentity`. The path
+ * must be absolute under the rules of `platform` (the services' platform; default: the host).
+ */
+export function importAccountArgs(
+  arg: unknown,
+  platform: NodeJS.Platform = process.platform,
+): ImportAccountArgs | undefined {
   const record = shaped(arg, ['default', 'path', 'label', 'color', 'rememberIdentity']);
   if (record === undefined) return undefined;
-  const source = importSourceOf(record);
+  const source = importSourceOf(record, platform);
   const label = record.label === undefined ? undefined : labelOf(record.label);
   const color = optionalColor(record);
   const remember = optionalBoolean(record, 'rememberIdentity');
