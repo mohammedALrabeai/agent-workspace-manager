@@ -12,7 +12,8 @@ Date: 2026-12-03. "Tested" means executed by us and observed; "CI" names the Git
 | Windows (CI `windows-latest`)                 | 4615 passed, **85 skipped**                | 22 + 22 passed                             | —                                       |
 | macOS Intel                                   | not tested                                 | not tested                                 | —                                       |
 
-CI run: 47109656783 (all three platforms green, commit `ac1daf3`). The numbers of the final commit of the
+CI runs: 47109656783 (commit `ac1daf3`) and 47111622087 (release commit `ff97d59`), both green on all
+three platforms with the totals above. The numbers of the final commit of the
 release candidate are in `docs/progress/TEST_REPORT.md`.
 
 ### What the Windows result means, and what it does not

@@ -30,6 +30,9 @@ SHA-256 of the delivered file: `203e59ff8ce4f442923a315956cbc9857b08a493b0ed2a33
 | `ubuntu-latest`  | 4691 passed, 9 skipped                     | 99.35 %               | 22 + 22 passed               | secret scan, audit, build, package, `verify-vsix: OK`: passed |
 | `windows-latest` | 4615 passed, **85 skipped**                | 99.20 %               | 22 + 22 passed               | secret scan, audit, build: passed                             |
 
+**CI on the release commit itself** (run 47111622087, commit ff97d59): all three platforms passed with the
+same totals as in the table above, end-to-end tests and the package verification on Linux included.
+
 The first run on Windows (47104859460) failed with 63 tests in 16 files. All were test-portability or
 environment problems, none a product defect; see `docs/releases/COMPATIBILITY_REPORT.md`. The 85 tests
 skipped on Windows are POSIX-only by their guards; the guards were not audited one by one.
