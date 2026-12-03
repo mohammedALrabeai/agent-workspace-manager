@@ -22,3 +22,8 @@ Updated 2026-12-02. User-facing limitations come from `docs/research/COMPATIBILI
 | EI-01 | Windows/Linux real-host tests written but executed only in CI (no CI run yet — repository not pushed) | Open |
 | EI-02 | VSCODE_API_CAPABILITIES.md not independently verified (usage limit) | Open |
 | EI-03 | `--resume <path> --fork-session` minimum version assumed (2.1.317); manual validation MV-06 | Open |
+| EI-04 | Strict terminal environments (accounts different from the window's) recreate VS Code's base environment; extension-contributed variables of other extensions (e.g. the official extension's IDE port) are not applied to those terminals | By design (ADR-0010) |
+| EI-05 | Copy imports cannot be undone through the journal after commit (only incomplete journals roll back); the UI explains the manual undo and offers "Reveal Copy" | Open |
+| EI-06 | Retention shows only the account folder's own `cleanupPeriodDays`; project/managed settings that override it are not read | Documented |
+| EI-07 | "possibly in use" detection relies on transcript mtime (60 s); Claude Code's internal sessions registry is not read | Documented |
+| EI-08 | Windows drive-relative paths (`\dir`) pass Node's `path.isAbsolute`; inputs are validated with drive/UNC prefixes in validators, infrastructure relies on callers | Low |
