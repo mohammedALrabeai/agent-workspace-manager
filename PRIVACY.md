@@ -33,7 +33,8 @@ sponsored by or endorsed by Anthropic, PBC or Microsoft Corporation.
 7. **Diagnostic reports.** Reports are created only when you run _Export Diagnostic Report_; e-mail
    addresses, user names and home paths are redacted by default and you review the report before saving or
    sharing it.
-8. **Questions.** Support contact: _pending owner decision_ (see `docs/progress/PROJECT_STATE.md`).
+8. **Questions.** Open an issue in the project repository (do not include personal data, account names or
+   conversation content), or contact the publisher, Intshar Marketing Agency, through <https://intshar.sa>.
 
 ## Cross-account conversations
 

@@ -60,14 +60,28 @@ the items under "Open items needing the owner" are closed (`docs/releases/RELEAS
 
 **Decisions**
 
-- Licence (MIT proposed) and the product icon (`resources/icons/icon.png`, or the Intshar mark instead).
-- Repository: `github.com/mohammedALrabeai/agent-workspace-manager` (private for now, decided 2026-12-03; it must become public before the Marketplace release); the owner
-  plans to transfer it to the Intshar organization later — update `package.json` (`repository`, `bugs`) then.
-- Support, security and privacy contact addresses (`SECURITY.md`, `PRIVACY.md`).
-- Status bar label style (ADR-0014) and the Arabic trade name used in legal notices
-  (`package.nls.ar.json` says "وكالة قمة الانتشار للتسويق"; the supplied logo says
-  "قمة الإنتشار للتسويق الإلكتروني").
-- Publisher identity and the legal sign-offs listed in `docs/research/LEGAL_COMPLIANCE.md` §10.
+On 2026-12-03 the owner asked engineering to choose the naming and the listing details. Applied, and
+still the owner's to overrule before publication:
+
+| Topic                                               | Choice                                                              | Reason                                                                       |
+| --------------------------------------------------- | ------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| Publisher name in every notice (English and Arabic) | "Intshar Marketing Agency", in Latin script                         | One legal name everywhere; no unverified Arabic trade name in legal texts    |
+| Product name                                        | Agent Workspace Manager (unchanged)                                 | Descriptive, free of third-party trademarks                                  |
+| Licence                                             | MIT (unchanged)                                                     | Usual for free VS Code extensions; allows the later move to the organization |
+| Product icon                                        | The original mark in `resources/icons/` (unchanged)                 | Legible at 16 px; the agency logo belongs on the publisher profile           |
+| Status bar label                                    | Account name with an account icon (unchanged)                       | ADR-0014                                                                     |
+| Support channel                                     | Issue tracker of the repository                                     | No mailbox to maintain; public answers help other users                      |
+| Security reports                                    | GitHub private vulnerability reporting; fallback: publisher website | No personal address published                                                |
+| Marketplace keywords and Q&A                        | 13 keywords; Q&A points to the issue tracker                        | Discoverability                                                              |
+
+Still open for the owner:
+
+- Repository: `github.com/mohammedALrabeai/agent-workspace-manager` (private for now); it will be
+  transferred to the Intshar organization and made public before publication — update `package.json`
+  (`repository`, `bugs`, `qna`) then, and enable "Private vulnerability reporting" in the repository
+  settings.
+- Publisher account `intshar` on the Marketplace, and the legal sign-offs listed in
+  `docs/research/LEGAL_COMPLIANCE.md` §10 (these cannot be given by engineering).
 
 **Actions**
 

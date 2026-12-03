@@ -100,7 +100,7 @@
   "walkthrough.step.historyPolicy.title": "سجل محادثاتك يبقى معزولًا",
   "walkthrough.step.historyPolicy.description": "يحتفظ كل حساب بمحادثاته الخاصة، ويمكنك لاحقًا السماح لحسابات محددة بعرض محادثات مشروع واحد واستيرادها.\n[عرض سياسة سجل المحادثات](command:agentWorkspaceManager.history.showPolicy)",
   "walkthrough.step.legal.title": "الخصوصية والإشعار القانوني",
-  "walkthrough.step.legal.description": "تبقى جميع بياناتك على جهازك. Agent Workspace Manager منتج مستقل من وكالة قمة الانتشار للتسويق (Intshar)، ولا يتبع Anthropic أو Microsoft ولا يرتبط بهما.\n[حول الإضافة والإشعار القانوني](command:agentWorkspaceManager.about)",
+  "walkthrough.step.legal.description": "تبقى جميع بياناتك على جهازك. Agent Workspace Manager منتج مستقل من Intshar Marketing Agency، ولا يتبع Anthropic أو Microsoft ولا يرتبط بهما.\n[حول الإضافة والإشعار القانوني](command:agentWorkspaceManager.about)",
   "walkthrough.title": "ابدأ مع Agent Workspace Manager",
   "walkthrough.description": "استورد حسابك الحالي، وأضف حسابات أخرى، وعيّن الحسابات لمشاريعك."
 }

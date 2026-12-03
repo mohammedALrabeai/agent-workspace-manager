@@ -135,6 +135,12 @@ Full list: [docs/progress/KNOWN_ISSUES.md](docs/progress/KNOWN_ISSUES.md).
 No credential handling, no network code, no shell execution, no silent deletion. Report vulnerabilities as
 described in [SECURITY.md](SECURITY.md).
 
+## Support
+
+Questions and problems: open an issue in the project repository and attach the redacted report from
+**Agent Workspace: Export Diagnostic Report…** (review it first; never include tokens, account names or
+conversation content). Security reports: see [SECURITY.md](SECURITY.md).
+
 ## Legal
 
 Provided "as is" under the MIT License. Each account you use is governed by its own agreement with
@@ -143,4 +149,4 @@ accounts, and do not use multiple accounts to get around usage limits — Agent 
 switches accounts automatically. Anthropic, Claude and Claude Code are trademarks of Anthropic, PBC.
 Microsoft, Visual Studio Code and VS Code are trademarks of the Microsoft group of companies.
 
-Publisher: Intshar Marketing Agency (وكالة قمة الانتشار للتسويق) · https://intshar.sa
+Publisher: Intshar Marketing Agency · https://intshar.sa

@@ -31,13 +31,20 @@
   ],
   "keywords": [
     "claude code",
-    "accounts",
+    "claude",
+    "multiple accounts",
     "multi-account",
+    "account switcher",
+    "accounts",
     "workspace",
     "profiles",
+    "terminal",
     "sessions",
-    "history"
+    "conversation history",
+    "ai coding agent",
+    "arabic"
   ],
+  "qna": "https://github.com/mohammedALrabeai/agent-workspace-manager/issues",
   "pricing": "Free",
   "main": "./dist/extension.js",
   "l10n": "./l10n",

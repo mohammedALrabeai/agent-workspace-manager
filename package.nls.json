@@ -100,7 +100,7 @@
   "walkthrough.step.historyPolicy.title": "Your history stays isolated",
   "walkthrough.step.historyPolicy.description": "Each account keeps its own conversations. You can later allow selected accounts to see and import one project's conversations.\n[Show History Policy](command:agentWorkspaceManager.history.showPolicy)",
   "walkthrough.step.legal.title": "Privacy and legal notice",
-  "walkthrough.step.legal.description": "Everything stays on your computer. Agent Workspace Manager is an independent product of Intshar and is not affiliated with Anthropic or Microsoft.\n[About & Legal Notice](command:agentWorkspaceManager.about)",
+  "walkthrough.step.legal.description": "Everything stays on your computer. Agent Workspace Manager is an independent product of Intshar Marketing Agency and is not affiliated with Anthropic or Microsoft.\n[About & Legal Notice](command:agentWorkspaceManager.about)",
   "walkthrough.title": "Get started with Agent Workspace Manager",
   "walkthrough.description": "Import your current account, add more, and assign accounts to your projects."
 }

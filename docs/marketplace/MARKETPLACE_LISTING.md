@@ -28,11 +28,12 @@ Arabic (`package.nls.ar.json`) is shown to users whose VS Code display language 
 
 ## Keywords (manifest `keywords`)
 
-`claude code`, `accounts`, `multi-account`, `workspace`, `profiles`, `sessions`, `history`
+`claude code`, `claude`, `multiple accounts`, `multi-account`, `account switcher`, `accounts`, `workspace`,
+`profiles`, `terminal`, `sessions`, `conversation history`, `ai coding agent`, `arabic`
 
-The Marketplace allows at most 30 keywords; the project rule is 20 or fewer. "Claude Code" is used only
-descriptively (the product the extension works with), never in the extension's name, icon or labels
-(ADR-0014).
+The Marketplace allows at most 30 keywords; the project rule is 20 or fewer. "Claude" and "Claude Code"
+are used only descriptively (the product the extension works with), never in the extension's name, icon
+or labels (ADR-0014).
 
 ## Long description
 
@@ -79,18 +80,14 @@ conversation content.
 
 An animated GIF is optional; keep it under 10 MB and under 20 seconds.
 
-## Questions and answers
+## Questions, support and contacts
 
-Use the repository's issue tracker for Q&A (`"qna"` can be set to the issues URL once the repository URL
-is final).
-
-## Support and contacts (owner to provide)
-
-| Purpose                        | Value       |
-| ------------------------------ | ----------- |
-| Support contact                | **Pending** |
-| Security contact (SECURITY.md) | **Pending** |
-| Privacy contact (PRIVACY.md)   | **Pending** |
+| Purpose                     | Channel                                                                                                           |
+| --------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| Q&A on the Marketplace page | the repository's issue tracker (`"qna"` in `package.json`)                                                        |
+| Support                     | issue tracker, with the redacted diagnostic report                                                                |
+| Security reports            | GitHub private vulnerability reporting (enable it when the repository is public); fallback: the publisher website |
+| Privacy questions           | issue tracker without personal data, or the publisher website                                                     |
 
 ## Data disclosure summary (for the publisher form)
 

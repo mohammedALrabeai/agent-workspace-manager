@@ -3,18 +3,24 @@
 For the owner (Intshar Marketing Agency). The extension is **not** published automatically: the release
 workflow is manual, runs in a protected environment and needs an approval.
 
-## 1. Decisions only the owner can make
+## 1. Decisions
 
-- [ ] Approve the licence (MIT is proposed; `LICENSE`).
-- [ ] Approve the product icon (`resources/icons/icon.png`) or choose the Intshar mark instead.
-- [ ] Approve the status bar label style (account name only, no product-name prefix; ADR-0014).
+Chosen by engineering at the owner's request (2026-12-03); the owner may still change them
+(`docs/progress/PROJECT_STATE.md` lists the reasons):
+
+- [x] Licence: MIT.
+- [x] Product icon: the original mark in `resources/icons/icon.png`.
+- [x] Status bar label: account name only, no product-name prefix (ADR-0014).
+- [x] Publisher name in all notices: "Intshar Marketing Agency".
+- [x] Support through the issue tracker; security reports through GitHub private vulnerability reporting.
 - [x] Repository URL: `github.com/mohammedALrabeai/agent-workspace-manager` (private for now).
-- [ ] Make the repository public before publishing (the Marketplace page links to its files).
-- [ ] After the transfer to the Intshar organization: update `package.json` (`repository`, `bugs`).
-- [ ] Provide the support, security and privacy contact addresses (`SECURITY.md`, `PRIVACY.md`, README).
+
+Only the owner can do these:
+
+- [ ] Transfer the repository to the Intshar organization, make it public, enable "Private vulnerability
+      reporting", and update `package.json` (`repository`, `bugs`, `qna`).
 - [ ] Confirm the publisher's legal name and signatory for the Marketplace publisher agreement.
-- [ ] Have the Arabic legal texts reviewed (`README.md`, walkthrough legal page, About notice).
-- [ ] Confirm the trademark position described in `docs/research/LEGAL_COMPLIANCE.md` §10.
+- [ ] Legal review of the notices and the trademark position (`docs/research/LEGAL_COMPLIANCE.md` §10).
 
 ## 2. Manual validation with real, authorized accounts
 

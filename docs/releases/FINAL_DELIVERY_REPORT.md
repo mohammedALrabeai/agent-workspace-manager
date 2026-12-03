@@ -72,17 +72,18 @@ Also open:
 
 ## 6. Decisions and actions for the owner
 
-| #   | Needed                                                                                                                    | Why                                                                                                         |
-| --- | ------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| 1   | Run MV-01 … MV-12 with accounts you are authorized to use                                                                 | Only a person with real accounts can validate the core promise                                              |
-| 2   | Approve the licence (MIT is in place as a proposal)                                                                       | Legal                                                                                                       |
-| 3   | Approve the product icon, or choose the Intshar mark                                                                      | Shown in the Marketplace and in VS Code                                                                     |
-| 4   | Provide support, security and privacy contact addresses                                                                   | `SECURITY.md` and `PRIVACY.md` still say "pending"                                                          |
-| 5   | Confirm the Arabic trade name for legal notices                                                                           | The Arabic texts say "وكالة قمة الانتشار للتسويق"; the supplied logo says "قمة الإنتشار للتسويق الإلكتروني" |
-| 6   | Sign off the status bar label style and the legal items in `docs/research/LEGAL_COMPLIANCE.md` §10                        | Trademark and terms                                                                                         |
-| 7   | Take screenshots with demo account names                                                                                  | README and Marketplace page                                                                                 |
-| 8   | Transfer the repository to the Intshar organization and make it public before publishing; then update `package.json` URLs | The Marketplace page links into the repository                                                              |
-| 9   | Create the `intshar` publisher and approve publication                                                                    | Nothing is published without this                                                                           |
+On 2026-12-03 the owner delegated the naming and listing details to engineering. The choices made
+(publisher name "Intshar Marketing Agency" in all languages, MIT licence, the original product icon,
+support through the issue tracker, security reports through GitHub's private reporting) are listed with
+their reasons in `docs/progress/PROJECT_STATE.md`; the owner can still overrule each one.
+
+| #   | Needed                                                                                                                                           | Why                                                            |
+| --- | ------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------- |
+| 1   | Run MV-01 … MV-12 with accounts you are authorized to use                                                                                        | Only a person with real accounts can validate the core promise |
+| 2   | Take screenshots with demo account names                                                                                                         | README and Marketplace page                                    |
+| 3   | Transfer the repository to the Intshar organization, make it public, enable private vulnerability reporting; then update the `package.json` URLs | The Marketplace page links into the repository                 |
+| 4   | Legal sign-offs of `docs/research/LEGAL_COMPLIANCE.md` §10                                                                                       | Trademark and terms; cannot be given by engineering            |
+| 5   | Create the `intshar` publisher and approve publication                                                                                           | Nothing is published without this                              |
 
 After these: set the version to `1.0.0`, rebuild, re-run the gates, and follow
 `docs/marketplace/PUBLISHING_CHECKLIST.md`.

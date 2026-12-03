@@ -3,6 +3,15 @@
 All notable changes to this project are documented here. The format follows Keep a Changelog; versions
 follow Semantic Versioning.
 
+## [Unreleased]
+
+### Changed
+
+- Marketplace metadata: more search keywords, Q&A linked to the issue tracker.
+- Publisher named consistently as "Intshar Marketing Agency" in English and Arabic notices.
+- Support and security contact channels documented (issue tracker, GitHub private vulnerability reporting,
+  publisher website) instead of "pending".
+
 ## [1.0.0-rc.1] — 2026-12-03 (release candidate, not published)
 
 First release candidate. It becomes 1.0.0 only when the release criteria are met
