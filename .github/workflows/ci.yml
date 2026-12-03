@@ -65,15 +65,12 @@ jobs:
         run: npm run test:coverage
 
       - name: Secret scan
-        if: ${{ !cancelled() }} # TEMPORARY (fix/windows-ci iteration): removed before the branch is finished
         run: npm run secrets:scan
 
       - name: Dependency audit
-        if: ${{ !cancelled() }} # TEMPORARY
         run: npm audit --audit-level=high
 
       - name: Build
-        if: ${{ !cancelled() }} # TEMPORARY
         run: npm run build
 
       - name: Extension host tests (Linux)
@@ -81,7 +78,7 @@ jobs:
         run: xvfb-run -a npm run test:e2e
 
       - name: Extension host tests (macOS / Windows)
-        if: ${{ !cancelled() && runner.os != 'Linux' }} # TEMPORARY: back to runner.os != 'Linux'
+        if: runner.os != 'Linux'
         run: npm run test:e2e
 
       - name: Package VSIX
