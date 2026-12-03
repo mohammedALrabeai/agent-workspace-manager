@@ -38,14 +38,20 @@ describe('Windows layout (path.win32 rules on any host)', () => {
   }
 
   it('uses %USERPROFILE%\\.claude for the default account and the "C--" folder naming', () => {
-    const layout = new ClaudeLayoutService({ fs: windowsFs(), platform: testPlatform('win32', home) });
+    const layout = new ClaudeLayoutService({
+      fs: windowsFs(),
+      platform: testPlatform('win32', home),
+    });
     expect(layout.configDirPath({ kind: 'default' })).toBe(config);
     expect(layout.projectsDir(config)).toBe(`${config}\\projects`);
     expect(folderName).toBe('C--Work-My-App');
   });
 
   it('lists the session artifacts with backslash paths', async () => {
-    const layout = new ClaudeLayoutService({ fs: windowsFs(), platform: testPlatform('win32', home) });
+    const layout = new ClaudeLayoutService({
+      fs: windowsFs(),
+      platform: testPlatform('win32', home),
+    });
     expect(await layout.sessionArtifacts(config, folderName, ID)).toEqual({
       transcript,
       sidecarDirs: [`${folder}\\${ID}\\subagents`, `${folder}\\${ID}\\tool-results`],
@@ -57,7 +63,12 @@ describe('Windows layout (path.win32 rules on any host)', () => {
     const fs = windowsFs();
     const reader = new BoundedTranscriptReader({ fs, platform: 'win32' });
     const metadata = await reader.read(transcript, { previews: false });
-    expect(metadata).toMatchObject({ sessionId: ID, title: 'Windows rename', titleSource: 'custom', cwd: 'C:\\Work\\My App' });
+    expect(metadata).toMatchObject({
+      sessionId: ID,
+      title: 'Windows rename',
+      titleSource: 'custom',
+      cwd: 'C:\\Work\\My App',
+    });
     expect(fs.calls.filter((call) => call.op === 'readRange').map((call) => call.path)).toEqual([
       transcript,
       `${folder}\\${ID}\\custom-title.json`,
@@ -65,15 +76,23 @@ describe('Windows layout (path.win32 rules on any host)', () => {
   });
 
   it('accepts forward slashes in a Windows transcript path', async () => {
-    const fs = new MemoryFileSystem().dir('C:/cfg/projects/C--x').file(`C:/cfg/projects/C--x/${ID}.jsonl`, typicalSession(ID).text());
-    const metadata = await new BoundedTranscriptReader({ fs, platform: 'win32' }).read(`C:/cfg/projects/C--x/${ID}.jsonl`, {
-      previews: false,
-    });
+    const fs = new MemoryFileSystem()
+      .dir('C:/cfg/projects/C--x')
+      .file(`C:/cfg/projects/C--x/${ID}.jsonl`, typicalSession(ID).text());
+    const metadata = await new BoundedTranscriptReader({ fs, platform: 'win32' }).read(
+      `C:/cfg/projects/C--x/${ID}.jsonl`,
+      {
+        previews: false,
+      },
+    );
     expect(metadata.health).toBe('ok');
   });
 
   it('reads a custom config dir on a UNC share', () => {
-    const layout = new ClaudeLayoutService({ fs: new MemoryFileSystem(), platform: testPlatform('win32', home) });
+    const layout = new ClaudeLayoutService({
+      fs: new MemoryFileSystem(),
+      platform: testPlatform('win32', home),
+    });
     const unc = '\\\\server\\share\\claude\\client-a';
     expect(layout.configDirPath({ kind: 'custom', path: unc })).toBe(unc);
     expect(layout.projectsDir(unc)).toBe(`${unc}\\projects`);
@@ -85,7 +104,10 @@ describe('POSIX layouts', () => {
     ['darwin', '/Users/Tester'],
     ['linux', '/home/tester'],
   ] as const)('%s: default dir under the home folder, forward slashes', (platform, home) => {
-    const layout = new ClaudeLayoutService({ fs: new MemoryFileSystem(), platform: testPlatform(platform, home) });
+    const layout = new ClaudeLayoutService({
+      fs: new MemoryFileSystem(),
+      platform: testPlatform(platform, home),
+    });
     expect(layout.configDirPath({ kind: 'default' })).toBe(`${home}/.claude`);
     expect(layout.projectsDir(`${home}/.claude`)).toBe(`${home}/.claude/projects`);
   });

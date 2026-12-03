@@ -46,7 +46,15 @@ export interface BackupManifest {
   readonly transactionId?: string;
 }
 
-export type JournalStatus = 'planned' | 'running' | 'committed' | 'rolling-back' | 'rolled-back' | 'failed';
+export type JournalStatus =
+  | 'planned'
+  | 'running'
+  | 'committed'
+  | 'rolling-back'
+  | 'rolled-back'
+  | 'failed'
+  /** The user marked an interrupted journal as handled (e.g. after a manual restore); files untouched. */
+  | 'resolved';
 
 export interface JournalStep {
   readonly index: number;

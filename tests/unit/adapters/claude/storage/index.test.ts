@@ -12,7 +12,10 @@ import { testPlatform } from '../../../../fixtures/transcripts/support';
 describe('storage index', () => {
   it('exposes implementations of the ClaudeLayout and TranscriptReader contracts', () => {
     const fs = new NodeFileSystem();
-    const layout: ClaudeLayout = new storage.ClaudeLayoutService({ fs, platform: testPlatform('linux', '/home/tester') });
+    const layout: ClaudeLayout = new storage.ClaudeLayoutService({
+      fs,
+      platform: testPlatform('linux', '/home/tester'),
+    });
     const reader: TranscriptReader = new storage.BoundedTranscriptReader({ fs });
     expect(layout.configDirPath({ kind: 'default' })).toBe('/home/tester/.claude');
     expect(typeof reader.read).toBe('function');

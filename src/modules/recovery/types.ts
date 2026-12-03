@@ -38,7 +38,10 @@ export interface TransactionManager {
   findIncomplete(): Promise<readonly TransactionJournal[]>;
   /** Undoes the done steps of an incomplete journal in reverse order using the registered handlers. */
   rollback(journalId: string): Promise<TransactionJournal>;
-  /** Marks a journal as resolved by the user (e.g. after a manual restore) without changing files. */
+  /**
+   * Marks an incomplete or failed journal as 'resolved' by the user (e.g. after a manual restore)
+   * without changing files. Other journals are returned unchanged.
+   */
   markResolved(journalId: string): Promise<TransactionJournal>;
   list(limit?: number): Promise<readonly TransactionJournal[]>;
 }

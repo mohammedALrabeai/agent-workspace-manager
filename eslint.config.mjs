@@ -53,12 +53,14 @@ export default defineConfig(
             {
               name: 'child_process',
               importNames: ['exec', 'execSync'],
-              message: 'Use infrastructure/process (execFile/spawn with argument arrays, no shell).',
+              message:
+                'Use infrastructure/process (execFile/spawn with argument arrays, no shell).',
             },
             {
               name: 'node:child_process',
               importNames: ['exec', 'execSync'],
-              message: 'Use infrastructure/process (execFile/spawn with argument arrays, no shell).',
+              message:
+                'Use infrastructure/process (execFile/spawn with argument arrays, no shell).',
             },
           ],
         },
@@ -75,7 +77,10 @@ export default defineConfig(
             'Deleting files must go through infrastructure/fs safe-remove helpers (owned-directory checks).',
         },
         { selector: "CallExpression[callee.name='eval']", message: 'eval is forbidden.' },
-        { selector: "NewExpression[callee.name='Function']", message: 'Function constructor is forbidden.' },
+        {
+          selector: "NewExpression[callee.name='Function']",
+          message: 'Function constructor is forbidden.',
+        },
       ],
       'no-console': 'error',
     },

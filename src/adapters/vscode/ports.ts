@@ -51,7 +51,10 @@ export type TerminalExitReason = 'process' | 'user' | 'shutdown' | 'extension' |
 export interface LaunchedTerminal {
   readonly id: string;
   /** Resolves when the terminal closes, with the process exit code when VS Code reports one. */
-  readonly exited: Promise<{ readonly exitCode: number | undefined; readonly reason: TerminalExitReason }>;
+  readonly exited: Promise<{
+    readonly exitCode: number | undefined;
+    readonly reason: TerminalExitReason;
+  }>;
   show(preserveFocus?: boolean): void;
   dispose(): void;
 }

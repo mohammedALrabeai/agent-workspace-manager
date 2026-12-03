@@ -319,6 +319,6 @@ describe('transactions with the built-in handlers', () => {
     const [journal] = await manager.list(1);
     expect(journal?.status).toBe('failed');
     expect(await manager.findIncomplete()).toEqual([]);
-    expect((await manager.markResolved(journal?.id ?? '')).status).toBe('failed');
+    expect((await manager.markResolved(journal?.id ?? '')).status).toBe('resolved');
   });
 });

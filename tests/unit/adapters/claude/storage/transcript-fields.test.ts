@@ -20,13 +20,19 @@ import {
   userPrompt,
 } from '../../../../../src/adapters/claude/storage/transcript-fields';
 
-function userRecord(content: unknown, extra: Record<string, unknown> = {}): Record<string, unknown> {
+function userRecord(
+  content: unknown,
+  extra: Record<string, unknown> = {},
+): Record<string, unknown> {
   return { type: 'user', message: { role: 'user', content }, ...extra };
 }
 
 describe('own-property access', () => {
   it('reads own properties only (inherited members are invisible)', () => {
-    const record = JSON.parse('{"__proto__":{"cwd":"/inherited"},"type":"user"}') as Record<string, unknown>;
+    const record = JSON.parse('{"__proto__":{"cwd":"/inherited"},"type":"user"}') as Record<
+      string,
+      unknown
+    >;
     expect(ownValue(record, 'type')).toBe('user');
     expect(ownValue(record, 'cwd')).toBeUndefined();
     expect(ownValue(record, 'toString')).toBeUndefined();
@@ -73,12 +79,16 @@ describe('previewText', () => {
 });
 
 describe('identifier', () => {
-  it.each(['2.1.334', 'claude-vscode', 'sdk-ts', '0f8fad5b-d9cb-469f-a165-70867728950e', 'ANTHROPIC_PROFILE', 'a'.repeat(100)])(
-    'accepts %s',
-    (value) => {
-      expect(identifier(value)).toBe(value);
-    },
-  );
+  it.each([
+    '2.1.334',
+    'claude-vscode',
+    'sdk-ts',
+    '0f8fad5b-d9cb-469f-a165-70867728950e',
+    'ANTHROPIC_PROFILE',
+    'a'.repeat(100),
+  ])('accepts %s', (value) => {
+    expect(identifier(value)).toBe(value);
+  });
 
   it.each(['', 'a'.repeat(101), 'has space', 'semi;colon', 'a/b', 'line\nbreak', '\u202E2.1'])(
     'drops %j',
@@ -93,19 +103,25 @@ describe('identifier', () => {
 });
 
 describe('absolutePath', () => {
-  it.each(['/Users/me/work/app', 'C:\\Users\\Dev\\app', '\\\\server\\share\\repo', '/mnt/c/Users/Dev'])(
-    'accepts %s',
-    (value) => {
-      expect(absolutePath(value)).toBe(value);
-    },
-  );
+  it.each([
+    '/Users/me/work/app',
+    'C:\\Users\\Dev\\app',
+    '\\\\server\\share\\repo',
+    '/mnt/c/Users/Dev',
+  ])('accepts %s', (value) => {
+    expect(absolutePath(value)).toBe(value);
+  });
 
-  it.each(['relative/path', 'C:relative', '', '~/work', '/a\0b', `/${'p'.repeat(MAX_PATH_LENGTH)}`])(
-    'drops %j',
-    (value) => {
-      expect(absolutePath(value)).toBeUndefined();
-    },
-  );
+  it.each([
+    'relative/path',
+    'C:relative',
+    '',
+    '~/work',
+    '/a\0b',
+    `/${'p'.repeat(MAX_PATH_LENGTH)}`,
+  ])('drops %j', (value) => {
+    expect(absolutePath(value)).toBeUndefined();
+  });
 
   it('keeps a path of exactly the maximum length', () => {
     const longest = `/${'p'.repeat(MAX_PATH_LENGTH - 1)}`;
@@ -147,7 +163,10 @@ describe('restrictionMarkers (fail closed)', () => {
     [{ ldr: true }, [UNRECOGNIZED_RESTRICTION_MARKER]],
     [['has space'], [UNRECOGNIZED_RESTRICTION_MARKER]],
     [['x'.repeat(101)], [UNRECOGNIZED_RESTRICTION_MARKER]],
-    [['ldr', 'future-marker'], ['ldr', 'future-marker']],
+    [
+      ['ldr', 'future-marker'],
+      ['ldr', 'future-marker'],
+    ],
   ])('%j -> %j', (value, expected) => {
     expect(restrictionMarkers(value)).toEqual(expected);
   });
@@ -187,20 +206,27 @@ describe('userPrompt', () => {
   });
 
   it('returns the command name of a slash-command message', () => {
-    const text = '<command-message>init is running</command-message>\n<command-name>/init</command-name>\n<command-args></command-args>';
+    const text =
+      '<command-message>init is running</command-message>\n<command-name>/init</command-name>\n<command-args></command-args>';
     expect(userPrompt(userRecord(text))).toEqual({ command: '/init' });
     expect(userPrompt(userRecord('<command-name>  </command-name>'))).toBeUndefined();
   });
 
   it('ignores the output of local slash commands', () => {
-    expect(userPrompt(userRecord('<local-command-stdout>Total cost: 0</local-command-stdout>'))).toBeUndefined();
-    expect(userPrompt(userRecord('  <local-command-stderr>error</local-command-stderr>'))).toBeUndefined();
+    expect(
+      userPrompt(userRecord('<local-command-stdout>Total cost: 0</local-command-stdout>')),
+    ).toBeUndefined();
+    expect(
+      userPrompt(userRecord('  <local-command-stderr>error</local-command-stderr>')),
+    ).toBeUndefined();
   });
 });
 
 describe('sidecarCustomTitle', () => {
   it('reads customTitle from the sidecar document', () => {
-    expect(sidecarCustomTitle('{"customTitle":"Renamed","by":"user","at":"2026-11-30T12:00:00.000Z"}')).toBe('Renamed');
+    expect(
+      sidecarCustomTitle('{"customTitle":"Renamed","by":"user","at":"2026-11-30T12:00:00.000Z"}'),
+    ).toBe('Renamed');
     expect(sidecarCustomTitle('\uFEFF{\n  "customTitle": "Pretty"\n}\n')).toBe('Pretty');
   });
 

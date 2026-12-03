@@ -30,10 +30,19 @@ import type {
   WorkspacePort,
 } from '../../src/adapters/vscode/ports';
 import { OFFICIAL_EXTENSION_ID } from '../../src/adapters/vscode/ports';
+import type { AwmError } from '../../src/core/errors';
 import { Emitter } from '../../src/core/events';
-import { emptyRegistry, type RegistryDocument, type RegistryMutation } from '../../src/domain/registry';
+import {
+  emptyRegistry,
+  type RegistryDocument,
+  type RegistryMutation,
+} from '../../src/domain/registry';
 import type { WorkspaceDescriptor } from '../../src/domain/workspace';
-import type { PresenceStore, RegistryStore, WindowPresence } from '../../src/infrastructure/storage/types';
+import type {
+  PresenceStore,
+  RegistryStore,
+  WindowPresence,
+} from '../../src/infrastructure/storage/types';
 import type { Clock, IdGenerator } from '../../src/shared/clock';
 
 // ------------------------------------------------------------------------------------------------
@@ -87,8 +96,18 @@ export class MemoryRegistryStore implements RegistryStore {
   readonly filePath = '/memory/registry.json';
   writes = 0;
   failNextUpdate: Error | undefined;
+  readOnly = false;
+  lastLoadError: AwmError | undefined;
+  checks = 0;
 
-  constructor(initial?: Partial<RegistryDocument>, private readonly clock: Clock = fixedClock()) {
+  async checkForChanges(): Promise<void> {
+    this.checks++;
+  }
+
+  constructor(
+    initial?: Partial<RegistryDocument>,
+    private readonly clock: Clock = fixedClock(),
+  ) {
     this.doc = { ...emptyRegistry(clock.now().toISOString()), ...initial };
   }
 
@@ -104,7 +123,11 @@ export class MemoryRegistryStore implements RegistryStore {
     }
     const next = mutation(this.doc);
     if (next === this.doc) return this.doc;
-    this.doc = { ...next, revision: this.doc.revision + 1, updatedAt: this.clock.now().toISOString() };
+    this.doc = {
+      ...next,
+      revision: this.doc.revision + 1,
+      updatedAt: this.clock.now().toISOString(),
+    };
     this.writes++;
     this.emitter.fire(this.doc);
     return this.doc;
@@ -154,10 +177,16 @@ export class FakeSettingsPort implements SettingsPort {
   private readonly values = new Map<string, StoredSetting>();
   private readonly emitter = new Emitter<{ affects(fullKey: string): boolean }>();
   readonly onDidChange = this.emitter.event;
-  readonly writes: Array<{ key: string; value: unknown; scope: SettingsScope; folder?: string }> = [];
+  readonly writes: Array<{ key: string; value: unknown; scope: SettingsScope; folder?: string }> =
+    [];
   failWrites = false;
 
-  set(fullKey: string, layers: Partial<Omit<StoredSetting, 'workspaceFolderValues'>> & { workspaceFolderValues?: StoredSetting['workspaceFolderValues'] }): void {
+  set(
+    fullKey: string,
+    layers: Partial<Omit<StoredSetting, 'workspaceFolderValues'>> & {
+      workspaceFolderValues?: StoredSetting['workspaceFolderValues'];
+    },
+  ): void {
     this.values.set(fullKey, { workspaceFolderValues: [], ...this.values.get(fullKey), ...layers });
   }
 
@@ -168,14 +197,25 @@ export class FakeSettingsPort implements SettingsPort {
       defaultValue: v?.defaultValue as T | undefined,
       globalValue: v?.globalValue as T | undefined,
       workspaceValue: v?.workspaceValue as T | undefined,
-      workspaceFolderValues: (v?.workspaceFolderValues ?? []) as Array<{ folder: string; value: T }>,
+      workspaceFolderValues: (v?.workspaceFolderValues ?? []) as Array<{
+        folder: string;
+        value: T;
+      }>,
     };
   }
 
-  async update(fullKey: string, value: unknown, scope: SettingsScope, folder?: string): Promise<void> {
+  async update(
+    fullKey: string,
+    value: unknown,
+    scope: SettingsScope,
+    folder?: string,
+  ): Promise<void> {
     if (this.failWrites) throw new Error('settings write failed (fake)');
     const current = this.values.get(fullKey) ?? { workspaceFolderValues: [] };
-    const next: StoredSetting = { ...current, workspaceFolderValues: [...current.workspaceFolderValues] };
+    const next: StoredSetting = {
+      ...current,
+      workspaceFolderValues: [...current.workspaceFolderValues],
+    };
     if (scope === 'global') next.globalValue = value;
     else if (scope === 'workspace') next.workspaceValue = value;
     else {
@@ -192,7 +232,10 @@ export class FakeLaunchedTerminal implements LaunchedTerminal {
   shown = false;
   disposed = false;
   private resolveExit!: (v: { exitCode: number | undefined; reason: TerminalExitReason }) => void;
-  readonly exited: Promise<{ readonly exitCode: number | undefined; readonly reason: TerminalExitReason }>;
+  readonly exited: Promise<{
+    readonly exitCode: number | undefined;
+    readonly reason: TerminalExitReason;
+  }>;
 
   constructor(
     readonly id: string,
@@ -234,7 +277,13 @@ export class FakeTerminalPort implements TerminalPort {
   }
 
   launchShell(spec: ShellLaunchSpec, options?: { readonly reveal?: boolean }): LaunchedTerminal {
-    const asLaunch: TerminalLaunchSpec = { name: spec.name, executable: '<shell>', args: [], cwd: spec.cwd, env: spec.env };
+    const asLaunch: TerminalLaunchSpec = {
+      name: spec.name,
+      executable: '<shell>',
+      args: [],
+      cwd: spec.cwd,
+      env: spec.env,
+    };
     const t = new FakeLaunchedTerminal(`shell-${this.shells.length + 1}`, asLaunch);
     if (options?.reveal ?? true) t.show();
     this.shells.push({ spec, terminal: t });
@@ -256,7 +305,13 @@ export class FakeOfficialExtensionPort implements OfficialExtensionPort {
   info: OfficialExtensionInfo;
 
   constructor(info?: Partial<OfficialExtensionInfo>) {
-    this.info = { installed: true, id: OFFICIAL_EXTENSION_ID, version: '2.1.334', active: false, ...info };
+    this.info = {
+      installed: true,
+      id: OFFICIAL_EXTENSION_ID,
+      version: '2.1.334',
+      active: false,
+      ...info,
+    };
   }
 
   detect(): OfficialExtensionInfo {
@@ -277,7 +332,13 @@ export class FakeWorkspacePort implements WorkspacePort {
   descriptor: WorkspaceDescriptor;
 
   constructor(descriptor?: Partial<WorkspaceDescriptor>) {
-    this.descriptor = { kind: 'empty', folders: [], trusted: true, hasNonFileFolders: false, ...descriptor };
+    this.descriptor = {
+      kind: 'empty',
+      folders: [],
+      trusted: true,
+      hasNonFileFolders: false,
+      ...descriptor,
+    };
   }
 
   describe(): WorkspaceDescriptor {
@@ -337,7 +398,10 @@ export const ALL_CAPABILITIES: ClaudeCapabilities = {
   noIdeAutoInstall: true,
 };
 
-export function installation(version = '2.1.334', executable = '/usr/local/bin/claude'): ClaudeInstallation {
+export function installation(
+  version = '2.1.334',
+  executable = '/usr/local/bin/claude',
+): ClaudeInstallation {
   const candidate = { path: executable, source: 'path' as const, version: claudeVersion(version) };
   return { selected: candidate, candidates: [candidate], selectionReason: 'highest-version' };
 }
@@ -378,7 +442,13 @@ export class ScriptedAuthStatusRunner implements AuthStatusRunner {
   fallback: AuthStatusResult = {
     kind: 'ok',
     exitCode: 1,
-    status: { loggedIn: false, authMethod: 'none', authMethodRaw: 'none', apiProvider: 'firstParty', identity: {} },
+    status: {
+      loggedIn: false,
+      authMethod: 'none',
+      authMethodRaw: 'none',
+      apiProvider: 'firstParty',
+      identity: {},
+    },
   };
 
   /** key = "default" or the exact config dir string. */
@@ -386,7 +456,11 @@ export class ScriptedAuthStatusRunner implements AuthStatusRunner {
     this.results.set(key, result);
   }
 
-  signedIn(key: string, identity: { email?: string; orgId?: string; orgName?: string }, extra: Record<string, unknown> = {}): void {
+  signedIn(
+    key: string,
+    identity: { email?: string; orgId?: string; orgName?: string },
+    extra: Record<string, unknown> = {},
+  ): void {
     this.script(key, {
       kind: 'ok',
       exitCode: 0,

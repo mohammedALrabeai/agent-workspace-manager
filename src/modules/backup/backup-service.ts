@@ -823,6 +823,7 @@ export class FileBackupService implements BackupService {
         doomed.add(folder.id);
       }
     }
+    for (const id of policy.protectedBackupIds ?? []) doomed.delete(id);
     const removed: string[] = [];
     for (const id of doomed) {
       if (await this.removeQuietly(id)) removed.push(id);
@@ -933,6 +934,13 @@ function requirePositiveInteger(value: number, field: string): number {
 function requirePolicy(policy: RetentionPolicy): RetentionPolicy {
   if (typeof policy !== 'object' || policy === null) throw invalid('policy', 'not-an-object');
   requirePositiveInteger(policy.maxAutomaticBackups, 'maxAutomaticBackups');
+  if (
+    policy.protectedBackupIds !== undefined &&
+    (!Array.isArray(policy.protectedBackupIds) ||
+      !policy.protectedBackupIds.every((id) => typeof id === 'string'))
+  ) {
+    throw invalid('protectedBackupIds', 'not-a-string-array');
+  }
   if (!Number.isSafeInteger(policy.maxAgeDays) || policy.maxAgeDays < 0) {
     throw invalid('maxAgeDays', 'not-a-non-negative-integer');
   }

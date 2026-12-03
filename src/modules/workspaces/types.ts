@@ -1,5 +1,10 @@
 import type { Disposable, Event } from '../../core/events';
-import type { BindingResolution, GitFingerprint, WorkspaceBindingRecord, WorkspaceDescriptor } from '../../domain/workspace';
+import type {
+  BindingResolution,
+  GitFingerprint,
+  WorkspaceBindingRecord,
+  WorkspaceDescriptor,
+} from '../../domain/workspace';
 
 export type WorkspaceIdentity =
   | {
@@ -10,7 +15,10 @@ export type WorkspaceIdentity =
       readonly kind: 'folder' | 'workspace-file';
       readonly displayName: string;
     }
-  | { readonly bindable: false; readonly reason: 'empty-window' | 'untitled-multi-root' | 'non-file' };
+  | {
+      readonly bindable: false;
+      readonly reason: 'empty-window' | 'untitled-multi-root' | 'non-file';
+    };
 
 export interface WorkspaceBindingView {
   readonly record: WorkspaceBindingRecord;
@@ -34,7 +42,11 @@ export interface WorkspaceBindingService extends Disposable {
   identify(descriptor: WorkspaceDescriptor): Promise<WorkspaceIdentity>;
   /** Never falls back silently: an unavailable account yields 'account-unavailable'. */
   resolve(descriptor: WorkspaceDescriptor): Promise<BindingResolution>;
-  assign(descriptor: WorkspaceDescriptor, accountId: string, options?: AssignOptions): Promise<WorkspaceBindingRecord>;
+  assign(
+    descriptor: WorkspaceDescriptor,
+    accountId: string,
+    options?: AssignOptions,
+  ): Promise<WorkspaceBindingRecord>;
   unassign(bindingId: string): Promise<void>;
   changeAccount(bindingId: string, accountId: string): Promise<void>;
   /** Moves an existing binding to the workspace currently open (moved/renamed folder). */

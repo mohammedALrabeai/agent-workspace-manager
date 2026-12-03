@@ -72,12 +72,14 @@ describe('requireSessionId', () => {
 });
 
 describe('requireProjectDirName', () => {
-  it.each(['-Users-me-work-app', 'C--Users-Dev-My-Project', 'awm_custom-name', `${'a'.repeat(200)}-zik0zk`])(
-    'accepts %s',
-    (name) => {
-      expect(requireProjectDirName(name)).toBe(name);
-    },
-  );
+  it.each([
+    '-Users-me-work-app',
+    'C--Users-Dev-My-Project',
+    'awm_custom-name',
+    `${'a'.repeat(200)}-zik0zk`,
+  ])('accepts %s', (name) => {
+    expect(requireProjectDirName(name)).toBe(name);
+  });
 
   it.each(['', '.', '..', 'a/b', 'a\\b', '../x', 'C:x', 'a\0b', '/'])('refuses %j', (name) => {
     const error = expectThrownAwmError(() => requireProjectDirName(name), 'AWM-VAL-001');

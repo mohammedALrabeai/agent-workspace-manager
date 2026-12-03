@@ -81,13 +81,7 @@ export interface ClaudeCapabilities {
 // ------------------------------------------------------------------------------------------------
 
 export type AuthMethod =
-  | 'none'
-  | 'claude.ai'
-  | 'oauth_token'
-  | 'api_key'
-  | 'api_key_helper'
-  | 'third_party'
-  | 'unknown';
+  'none' | 'claude.ai' | 'oauth_token' | 'api_key' | 'api_key_helper' | 'third_party' | 'unknown';
 
 export interface AuthStatus {
   readonly loggedIn: boolean;
@@ -167,13 +161,35 @@ export type LoginMethod = 'claudeai' | 'console' | 'sso';
  */
 export interface LaunchSpecBuilder {
   /** Interactive Claude Code session in `cwd`. */
-  interactive(executable: string, account: ConfigDirRef, label: string, cwd: string): TerminalLaunchSpec;
+  interactive(
+    executable: string,
+    account: ConfigDirRef,
+    label: string,
+    cwd: string,
+  ): TerminalLaunchSpec;
   /** `claude auth login [--console|--sso]` driven by the user in a visible terminal. */
-  login(executable: string, account: ConfigDirRef, label: string, method: LoginMethod, cwd: string): TerminalLaunchSpec;
+  login(
+    executable: string,
+    account: ConfigDirRef,
+    label: string,
+    method: LoginMethod,
+    cwd: string,
+  ): TerminalLaunchSpec;
   /** `claude --resume <uuid>` for a session stored in the SAME account. */
-  resume(executable: string, account: ConfigDirRef, label: string, sessionId: string, cwd: string): TerminalLaunchSpec;
+  resume(
+    executable: string,
+    account: ConfigDirRef,
+    label: string,
+    sessionId: string,
+    cwd: string,
+  ): TerminalLaunchSpec;
   /** `claude --continue` in `cwd`. */
-  continueLatest(executable: string, account: ConfigDirRef, label: string, cwd: string): TerminalLaunchSpec;
+  continueLatest(
+    executable: string,
+    account: ConfigDirRef,
+    label: string,
+    cwd: string,
+  ): TerminalLaunchSpec;
   /**
    * `claude --resume <absolute transcript path> --fork-session` run AS THE TARGET account.
    * `--fork-session` is always present; the transcript must lie outside the target config dir.
@@ -216,7 +232,11 @@ export interface ClaudeLayout {
   projectDirNameCandidates(canonicalCwd: string): ProjectDirNameCandidates;
   /** True for "<uuid>.jsonl" (not agent-*, *.superseded-*, *.orphaned-*, *.compact.tmp.*). */
   isTranscriptFileName(name: string): boolean;
-  sessionArtifacts(configDirPath: string, projectDirName: string, sessionId: string): Promise<SessionArtifacts>;
+  sessionArtifacts(
+    configDirPath: string,
+    projectDirName: string,
+    sessionId: string,
+  ): Promise<SessionArtifacts>;
   /** Reads ONLY the allow-listed `cleanupPeriodDays` key from <configDir>/settings.json (bounded). */
   readCleanupPeriodDays(configDirPath: string): Promise<number | undefined>;
 }

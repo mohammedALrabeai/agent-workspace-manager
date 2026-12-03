@@ -8,7 +8,10 @@ import { mkdir, open, writeFile } from 'node:fs/promises';
 import * as path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { ClaudeLayoutService, SETTINGS_MAX_BYTES } from '../../../src/adapters/claude/storage/layout';
+import {
+  ClaudeLayoutService,
+  SETTINGS_MAX_BYTES,
+} from '../../../src/adapters/claude/storage/layout';
 import {
   BoundedTranscriptReader,
   CUSTOM_TITLE_SIDECAR_MAX_BYTES,
@@ -48,7 +51,11 @@ afterEach(async () => {
 });
 
 interface ReadLog {
-  readonly calls: Array<{ readonly target: string; readonly position: number; readonly length: number }>;
+  readonly calls: Array<{
+    readonly target: string;
+    readonly position: number;
+    readonly length: number;
+  }>;
   readonly bytesByTarget: Map<string, number>;
 }
 
@@ -66,7 +73,13 @@ function recordReads(fs: NodeFileSystem): ReadLog {
 }
 
 /** Writes `head`, then `fillerBytes` of filler written in chunks, then `tail`. */
-async function writeLargeFile(file: string, head: string, fillerBytes: number, fillerLine: string, tail: string): Promise<number> {
+async function writeLargeFile(
+  file: string,
+  head: string,
+  fillerBytes: number,
+  fillerLine: string,
+  tail: string,
+): Promise<number> {
   await mkdir(path.dirname(file), { recursive: true });
   const handle = await open(file, 'w', 0o600);
   try {
@@ -87,8 +100,13 @@ async function writeLargeFile(file: string, head: string, fillerBytes: number, f
 describe('transcripts are read in at most two windows', () => {
   it('reads 2 x 64 KiB of a 12 MiB transcript and still finds head and tail metadata', async () => {
     const file = transcriptPath(configDir, PROJECT, ID);
-    const head = new TranscriptBuilder({ sessionId: ID, cwd: '/work/app' }).user('Head prompt').text();
-    const tail = new TranscriptBuilder({ sessionId: ID }).customTitle('Tail title').lastPrompt('Tail prompt').text();
+    const head = new TranscriptBuilder({ sessionId: ID, cwd: '/work/app' })
+      .user('Head prompt')
+      .text();
+    const tail = new TranscriptBuilder({ sessionId: ID })
+      .customTitle('Tail title')
+      .lastPrompt('Tail prompt')
+      .text();
     const filler = `${JSON.stringify({ type: 'assistant', message: { content: [{ type: 'text', text: 'f'.repeat(900) }] } })}\n`;
     const size = await writeLargeFile(file, head, 12 * 1024 * 1024, filler, tail);
     const log = recordReads(nfs);
@@ -98,18 +116,35 @@ describe('transcripts are read in at most two windows', () => {
       { target: file, position: size - WINDOW, length: WINDOW },
     ]);
     expect(log.bytesByTarget.get(file)).toBe(2 * WINDOW);
-    expect(metadata).toMatchObject({ title: 'Tail title', firstPrompt: 'Head prompt', lastPrompt: 'Tail prompt', cwd: '/work/app', health: 'ok' });
+    expect(metadata).toMatchObject({
+      title: 'Tail title',
+      firstPrompt: 'Head prompt',
+      lastPrompt: 'Tail prompt',
+      cwd: '/work/app',
+      health: 'ok',
+    });
   });
 
   it('stays bounded for one huge line without any newline (8 MiB)', async () => {
     const file = transcriptPath(configDir, PROJECT, ID);
-    const size = await writeLargeFile(file, '{"type":"user","message":{"content":"', 8 * 1024 * 1024, 'z'.repeat(1024), '"}}');
+    const size = await writeLargeFile(
+      file,
+      '{"type":"user","message":{"content":"',
+      8 * 1024 * 1024,
+      'z'.repeat(1024),
+      '"}}',
+    );
     const log = recordReads(nfs);
     const metadata = await new BoundedTranscriptReader({ fs: nfs }).read(file, { previews: true });
     expect(log.calls.map((call) => call.length)).toEqual([WINDOW, WINDOW]);
     expect(log.bytesByTarget.get(file)).toBe(2 * WINDOW);
     expect(size).toBeGreaterThan(8 * 1024 * 1024);
-    expect(metadata).toEqual({ sessionId: ID, isSidechain: false, hasConversation: false, health: 'corrupted' });
+    expect(metadata).toEqual({
+      sessionId: ID,
+      isSidechain: false,
+      hasConversation: false,
+      health: 'corrupted',
+    });
   });
 
   it('reads a huge first record partially and still uses the valid tail', async () => {
@@ -128,11 +163,17 @@ describe('transcripts are read in at most two windows', () => {
     const file = await writeTranscript(configDir, PROJECT, typicalSession(ID));
     const log = recordReads(nfs);
     await expectAwmError(
-      new BoundedTranscriptReader({ fs: nfs }).read(file, { previews: false, windowBytes: MAX_TRANSCRIPT_WINDOW_BYTES + 1 }),
+      new BoundedTranscriptReader({ fs: nfs }).read(file, {
+        previews: false,
+        windowBytes: MAX_TRANSCRIPT_WINDOW_BYTES + 1,
+      }),
       'AWM-VAL-001',
     );
     await expectAwmError(
-      new BoundedTranscriptReader({ fs: nfs }).read(file, { previews: false, windowBytes: Number.MAX_SAFE_INTEGER }),
+      new BoundedTranscriptReader({ fs: nfs }).read(file, {
+        previews: false,
+        windowBytes: Number.MAX_SAFE_INTEGER,
+      }),
       'AWM-VAL-001',
     );
     expect(log.calls).toEqual([]);
@@ -143,7 +184,11 @@ describe('transcripts are read in at most two windows', () => {
     const text = `${typicalSession(ID).text()}${`{}\n`.repeat(20_000)}${nested}\n${'{"a":'.repeat(5_000)}1${'}'.repeat(5_000)}\n`;
     const file = await writeTranscript(configDir, PROJECT, { sessionId: ID, text });
     const metadata = await new BoundedTranscriptReader({ fs: nfs }).read(file, { previews: true });
-    expect(metadata).toMatchObject({ sessionId: ID, health: 'ok', title: 'Synthetic feature work' });
+    expect(metadata).toMatchObject({
+      sessionId: ID,
+      health: 'ok',
+      title: 'Synthetic feature work',
+    });
   });
 });
 
@@ -153,7 +198,10 @@ describe('sidecar and settings reads are capped', () => {
     const sidecar = await writeCustomTitleSidecar(
       projectDir(configDir, PROJECT),
       ID,
-      JSON.stringify({ customTitle: 'Oversized', pad: 'p'.repeat(4 * CUSTOM_TITLE_SIDECAR_MAX_BYTES) }),
+      JSON.stringify({
+        customTitle: 'Oversized',
+        pad: 'p'.repeat(4 * CUSTOM_TITLE_SIDECAR_MAX_BYTES),
+      }),
     );
     const log = recordReads(nfs);
     const metadata = await new BoundedTranscriptReader({ fs: nfs }).read(file, { previews: false });
@@ -163,7 +211,9 @@ describe('sidecar and settings reads are capped', () => {
 
   it('reads at most 16 KiB of a sidecar', async () => {
     const file = await writeTranscript(configDir, PROJECT, typicalSession(ID));
-    const sidecar = await writeCustomTitleSidecar(projectDir(configDir, PROJECT), ID, { customTitle: 'Small' });
+    const sidecar = await writeCustomTitleSidecar(projectDir(configDir, PROJECT), ID, {
+      customTitle: 'Small',
+    });
     const log = recordReads(nfs);
     await new BoundedTranscriptReader({ fs: nfs }).read(file, { previews: false });
     expect(log.calls.filter((call) => call.target === sidecar)).toEqual([
@@ -173,14 +223,19 @@ describe('sidecar and settings reads are capped', () => {
 
   it('refuses to load a settings.json above 256 KiB', async () => {
     await mkdir(configDir, { recursive: true });
-    await writeFile(path.join(configDir, 'settings.json'), `{"cleanupPeriodDays":9,"x":"${'x'.repeat(SETTINGS_MAX_BYTES)}"}`);
+    await writeFile(
+      path.join(configDir, 'settings.json'),
+      `{"cleanupPeriodDays":9,"x":"${'x'.repeat(SETTINGS_MAX_BYTES)}"}`,
+    );
     const spy = vi.spyOn(nfs, 'readText');
     const layout = new ClaudeLayoutService({
       fs: nfs,
       platform: testPlatform(toPlatformId(process.platform), path.join(tmp.path, 'home')),
     });
     expect(await layout.readCleanupPeriodDays(configDir)).toBeUndefined();
-    expect(spy).toHaveBeenCalledWith(path.join(configDir, 'settings.json'), { maxBytes: SETTINGS_MAX_BYTES });
+    expect(spy).toHaveBeenCalledWith(path.join(configDir, 'settings.json'), {
+      maxBytes: SETTINGS_MAX_BYTES,
+    });
     await expect(spy.mock.results[0]?.value).rejects.toMatchObject({ code: 'AWM-FS-008' });
   });
 });

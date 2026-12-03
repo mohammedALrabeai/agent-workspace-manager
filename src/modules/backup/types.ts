@@ -60,6 +60,11 @@ export interface RetentionPolicy {
   readonly maxAutomaticBackups: number;
   /** Remove automatic backups older than this many days (0 = no age limit). */
   readonly maxAgeDays: number;
+  /**
+   * Backups that must never be removed, e.g. those referenced by incomplete transaction journals (they
+   * are needed for recovery). Callers pass the backupIds of TransactionManager.findIncomplete().
+   */
+  readonly protectedBackupIds?: readonly string[];
 }
 
 export interface BackupService {

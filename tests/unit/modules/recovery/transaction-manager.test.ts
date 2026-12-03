@@ -640,7 +640,7 @@ describe('markResolved', () => {
     const resolved = await manager.markResolved(uuidOf(41));
     const kept = await manager.markResolved(uuidOf(42));
 
-    expect(resolved).toMatchObject({ status: 'failed', errorCode: 'AWM-TX-001' });
+    expect(resolved).toMatchObject({ status: 'resolved' });
     expect(resolved.steps.map((s) => s.status)).toEqual(['done']);
     expect(kept.errorCode).toBe('AWM-FS-003');
     expect(events).toEqual([]);

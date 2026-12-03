@@ -72,7 +72,8 @@ export class BoundedTranscriptReader implements TranscriptReader {
 
   constructor(options: BoundedTranscriptReaderOptions) {
     this.fs = options.fs;
-    this.path = (options.platform ?? process.platform) === 'win32' ? nodePath.win32 : nodePath.posix;
+    this.path =
+      (options.platform ?? process.platform) === 'win32' ? nodePath.win32 : nodePath.posix;
     this.logger = options.logger ?? NULL_LOGGER;
     this.cache = new LruCache(options.cacheEntries ?? DEFAULT_TRANSCRIPT_CACHE_ENTRIES);
   }
@@ -156,7 +157,9 @@ export class BoundedTranscriptReader implements TranscriptReader {
       return bytes.toString('utf8');
     } catch (error) {
       const failure = toAwmError(error, 'AWM-FS-002');
-      throw failure.code === 'AWM-FS-001' ? sessionNotFound('transcript-vanished', failure) : failure;
+      throw failure.code === 'AWM-FS-001'
+        ? sessionNotFound('transcript-vanished', failure)
+        : failure;
     }
   }
 
@@ -190,7 +193,9 @@ export class BoundedTranscriptReader implements TranscriptReader {
 function windowBytesOf(value: number | undefined): number {
   if (value === undefined) return DEFAULT_TRANSCRIPT_WINDOW_BYTES;
   if (!Number.isSafeInteger(value) || value < 1 || value > MAX_TRANSCRIPT_WINDOW_BYTES) {
-    throw new AwmError('AWM-VAL-001', { details: { field: 'windowBytes', reason: 'out-of-range' } });
+    throw new AwmError('AWM-VAL-001', {
+      details: { field: 'windowBytes', reason: 'out-of-range' },
+    });
   }
   return value;
 }

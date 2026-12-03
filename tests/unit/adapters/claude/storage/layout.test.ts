@@ -49,7 +49,11 @@ afterEach(async () => {
 });
 
 function hostLayout(logger = memoryLogger().logger): ClaudeLayoutService {
-  return new ClaudeLayoutService({ fs: nfs, platform: testPlatform(HOST, path.join(tmp.path, 'home')), logger });
+  return new ClaudeLayoutService({
+    fs: nfs,
+    platform: testPlatform(HOST, path.join(tmp.path, 'home')),
+    logger,
+  });
 }
 
 describe('configDirPath', () => {
@@ -63,31 +67,59 @@ describe('configDirPath', () => {
   });
 
   it('returns a custom dir as the exact stored string (ADR-0009)', () => {
-    const layout = new ClaudeLayoutService({ fs: nfs, platform: testPlatform('darwin', '/Users/Tester') });
+    const layout = new ClaudeLayoutService({
+      fs: nfs,
+      platform: testPlatform('darwin', '/Users/Tester'),
+    });
     const exact = '/Users/Tester/.claude-clients/client-a/';
     expect(layout.configDirPath({ kind: 'custom', path: exact })).toBe(exact);
     const nfd = '/Users/Tester/.claude-clients/cafe\u0301';
     expect(layout.configDirPath({ kind: 'custom', path: nfd })).toBe(nfd);
   });
 
-  it.each(['', 'relative/dir', '~/.claude', './.claude'])('refuses the custom value %j with AWM-CFG-002', (value) => {
-    const layout = new ClaudeLayoutService({ fs: nfs, platform: testPlatform('linux', '/home/tester') });
-    expectThrownAwmError(() => layout.configDirPath({ kind: 'custom', path: value }), 'AWM-CFG-002');
-  });
+  it.each(['', 'relative/dir', '~/.claude', './.claude'])(
+    'refuses the custom value %j with AWM-CFG-002',
+    (value) => {
+      const layout = new ClaudeLayoutService({
+        fs: nfs,
+        platform: testPlatform('linux', '/home/tester'),
+      });
+      expectThrownAwmError(
+        () => layout.configDirPath({ kind: 'custom', path: value }),
+        'AWM-CFG-002',
+      );
+    },
+  );
 
   it('applies Windows rules on Windows', () => {
-    const layout = new ClaudeLayoutService({ fs: nfs, platform: testPlatform('win32', 'C:\\Users\\Tester') });
-    expect(layout.configDirPath({ kind: 'custom', path: 'D:\\claude\\client-a' })).toBe('D:\\claude\\client-a');
-    expectThrownAwmError(() => layout.configDirPath({ kind: 'custom', path: 'D:claude' }), 'AWM-CFG-002');
+    const layout = new ClaudeLayoutService({
+      fs: nfs,
+      platform: testPlatform('win32', 'C:\\Users\\Tester'),
+    });
+    expect(layout.configDirPath({ kind: 'custom', path: 'D:\\claude\\client-a' })).toBe(
+      'D:\\claude\\client-a',
+    );
+    expectThrownAwmError(
+      () => layout.configDirPath({ kind: 'custom', path: 'D:claude' }),
+      'AWM-CFG-002',
+    );
   });
 });
 
 describe('projectsDir and pure helpers', () => {
   it('joins projects/ with the platform separator', () => {
-    const posix = new ClaudeLayoutService({ fs: nfs, platform: testPlatform('linux', '/home/tester') });
-    const windows = new ClaudeLayoutService({ fs: nfs, platform: testPlatform('win32', 'C:\\Users\\Tester') });
+    const posix = new ClaudeLayoutService({
+      fs: nfs,
+      platform: testPlatform('linux', '/home/tester'),
+    });
+    const windows = new ClaudeLayoutService({
+      fs: nfs,
+      platform: testPlatform('win32', 'C:\\Users\\Tester'),
+    });
     expect(posix.projectsDir('/home/tester/.claude')).toBe('/home/tester/.claude/projects');
-    expect(windows.projectsDir('C:\\Users\\Tester\\.claude')).toBe('C:\\Users\\Tester\\.claude\\projects');
+    expect(windows.projectsDir('C:\\Users\\Tester\\.claude')).toBe(
+      'C:\\Users\\Tester\\.claude\\projects',
+    );
   });
 
   it('refuses a relative config dir with AWM-VAL-001', () => {
@@ -97,7 +129,9 @@ describe('projectsDir and pure helpers', () => {
   it('delegates folder naming and file-name checks', () => {
     const layout = hostLayout();
     expect(layout.encodeProjectDirName('/Users/me/work/my_app')).toBe('-Users-me-work-my-app');
-    expect(layout.projectDirNameCandidates('/Users/me/work/app')).toEqual({ exact: '-Users-me-work-app' });
+    expect(layout.projectDirNameCandidates('/Users/me/work/app')).toEqual({
+      exact: '-Users-me-work-app',
+    });
     expect(layout.isTranscriptFileName(`${ID}.jsonl`)).toBe(true);
     expect(layout.isTranscriptFileName(`agent-${ID}.jsonl`)).toBe(false);
   });
@@ -106,16 +140,19 @@ describe('projectsDir and pure helpers', () => {
 describe('sessionArtifacts', () => {
   it('returns the transcript alone when nothing else exists', async () => {
     const transcript = await writeTranscript(configDir, PROJECT, typicalSession(ID));
-    expect(await hostLayout().sessionArtifacts(configDir, PROJECT, ID)).toEqual({ transcript, sidecarDirs: [] });
+    expect(await hostLayout().sessionArtifacts(configDir, PROJECT, ID)).toEqual({
+      transcript,
+      sidecarDirs: [],
+    });
   });
 
   it('lists the subagents and tool-results folders but never mcp-tasks', async () => {
     const transcript = await writeTranscript(configDir, PROJECT, typicalSession(ID));
-    const [subagents, toolResults] = await createSessionSidecarDirs(projectDir(configDir, PROJECT), ID, [
-      'subagents',
-      'tool-results',
-      'mcp-tasks',
-    ]);
+    const [subagents, toolResults] = await createSessionSidecarDirs(
+      projectDir(configDir, PROJECT),
+      ID,
+      ['subagents', 'tool-results', 'mcp-tasks'],
+    );
     expect(await hostLayout().sessionArtifacts(configDir, PROJECT, ID)).toEqual({
       transcript,
       sidecarDirs: [subagents, toolResults],
@@ -124,8 +161,12 @@ describe('sessionArtifacts', () => {
 
   it('lists only the sidecar folders that exist', async () => {
     await writeTranscript(configDir, PROJECT, typicalSession(ID));
-    const [toolResults] = await createSessionSidecarDirs(projectDir(configDir, PROJECT), ID, ['tool-results']);
-    expect((await hostLayout().sessionArtifacts(configDir, PROJECT, ID)).sidecarDirs).toEqual([toolResults]);
+    const [toolResults] = await createSessionSidecarDirs(projectDir(configDir, PROJECT), ID, [
+      'tool-results',
+    ]);
+    expect((await hostLayout().sessionArtifacts(configDir, PROJECT, ID)).sidecarDirs).toEqual([
+      toolResults,
+    ]);
   });
 
   it('includes the checkpoint folder when it is a real directory', async () => {
@@ -142,7 +183,9 @@ describe('sessionArtifacts', () => {
     await writeTranscript(configDir, PROJECT, typicalSession(ID));
     await mkdir(path.join(configDir, 'file-history'), { recursive: true });
     await writeFile(path.join(configDir, 'file-history', ID), 'not a folder');
-    expect(await hostLayout().sessionArtifacts(configDir, PROJECT, ID)).not.toHaveProperty('fileHistoryDir');
+    expect(await hostLayout().sessionArtifacts(configDir, PROJECT, ID)).not.toHaveProperty(
+      'fileHistoryDir',
+    );
   });
 
   it('ignores sidecar entries that are files, and a session "folder" that is a file', async () => {
@@ -154,13 +197,18 @@ describe('sessionArtifacts', () => {
     const other = testUuid(8);
     await writeTranscript(configDir, PROJECT, typicalSession(other));
     await writeFile(path.join(projectDir(configDir, PROJECT), other), 'file, not folder');
-    expect((await hostLayout().sessionArtifacts(configDir, PROJECT, other)).sidecarDirs).toEqual([]);
+    expect((await hostLayout().sessionArtifacts(configDir, PROJECT, other)).sidecarDirs).toEqual(
+      [],
+    );
   });
 
   it('reports a missing transcript or project folder as AWM-SES-001', async () => {
     await mkdir(projectDir(configDir, PROJECT), { recursive: true });
     await expectAwmError(hostLayout().sessionArtifacts(configDir, PROJECT, ID), 'AWM-SES-001');
-    await expectAwmError(hostLayout().sessionArtifacts(configDir, '-other-project', ID), 'AWM-SES-001');
+    await expectAwmError(
+      hostLayout().sessionArtifacts(configDir, '-other-project', ID),
+      'AWM-SES-001',
+    );
   });
 
   it('refuses a transcript path that is a folder with AWM-FS-002', async () => {
@@ -191,7 +239,9 @@ describe('readCleanupPeriodDays', () => {
   }
 
   it('returns a valid cleanupPeriodDays and ignores every other key', async () => {
-    await writeSettings(JSON.stringify({ cleanupPeriodDays: 90, env: { SECRET_VALUE: 'x' }, hooks: {} }));
+    await writeSettings(
+      JSON.stringify({ cleanupPeriodDays: 90, env: { SECRET_VALUE: 'x' }, hooks: {} }),
+    );
     expect(await hostLayout().readCleanupPeriodDays(configDir)).toBe(90);
   });
 
@@ -199,7 +249,9 @@ describe('readCleanupPeriodDays', () => {
     await writeSettings('{"cleanupPeriodDays":7}');
     const spy = vi.spyOn(nfs, 'readText');
     await hostLayout().readCleanupPeriodDays(configDir);
-    expect(spy).toHaveBeenCalledWith(path.join(configDir, 'settings.json'), { maxBytes: SETTINGS_MAX_BYTES });
+    expect(spy).toHaveBeenCalledWith(path.join(configDir, 'settings.json'), {
+      maxBytes: SETTINGS_MAX_BYTES,
+    });
     expect(SETTINGS_MAX_BYTES).toBe(256 * 1024);
   });
 
@@ -213,7 +265,9 @@ describe('readCleanupPeriodDays', () => {
   });
 
   it('logs only the error code, never the settings content or path', async () => {
-    await writeSettings(`{"cleanupPeriodDays":5,"apiKeyHelper":"secret-helper","pad":"${'p'.repeat(SETTINGS_MAX_BYTES)}"}`);
+    await writeSettings(
+      `{"cleanupPeriodDays":5,"apiKeyHelper":"secret-helper","pad":"${'p'.repeat(SETTINGS_MAX_BYTES)}"}`,
+    );
     const { logger, sink } = memoryLogger();
     await hostLayout(logger).readCleanupPeriodDays(configDir);
     const logged = sink.lines.map((entry) => entry.line).join('\n');
@@ -248,7 +302,9 @@ describe('readCleanupPeriodDays with a linked settings.json (in-memory file syst
     '/home/tester/secrets/oauth-cache.json',
     '/home/tester/.env',
   ])('never reads a settings.json that resolves to the protected file %s', async (target) => {
-    const fs = new MemoryFileSystem().file(target, '{"cleanupPeriodDays":5}').link(settings, 'symlink', target);
+    const fs = new MemoryFileSystem()
+      .file(target, '{"cleanupPeriodDays":5}')
+      .link(settings, 'symlink', target);
     const { logger, sink } = memoryLogger();
     expect(await memoryLayout(fs, logger).readCleanupPeriodDays(config)).toBeUndefined();
     expect(fs.calls.filter((call) => call.op === 'readText')).toEqual([]);

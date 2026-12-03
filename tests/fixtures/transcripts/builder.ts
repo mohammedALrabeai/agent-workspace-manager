@@ -78,7 +78,10 @@ export class TranscriptBuilder {
   toolResult(output: string): this {
     return this.message(
       'user',
-      { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'toolu_synthetic', content: output }] },
+      {
+        role: 'user',
+        content: [{ type: 'tool_result', tool_use_id: 'toolu_synthetic', content: output }],
+      },
       { toolUseResult: { stdout: output } },
     );
   }
@@ -211,7 +214,11 @@ export function projectDir(configDir: string, projectDirName: string): string {
 }
 
 /** `<configDir>/projects/<projectDirName>/<sessionId>.jsonl`. */
-export function transcriptPath(configDir: string, projectDirName: string, sessionId: string): string {
+export function transcriptPath(
+  configDir: string,
+  projectDirName: string,
+  sessionId: string,
+): string {
   return path.join(projectDir(configDir, projectDirName), `${sessionId}.jsonl`);
 }
 
@@ -223,7 +230,9 @@ export async function writeTranscript(
 ): Promise<string> {
   const file = transcriptPath(configDir, projectDirName, content.sessionId);
   await mkdir(path.dirname(file), { recursive: true });
-  await writeFile(file, content instanceof TranscriptBuilder ? content.text() : content.text, { mode: 0o600 });
+  await writeFile(file, content instanceof TranscriptBuilder ? content.text() : content.text, {
+    mode: 0o600,
+  });
   return file;
 }
 
@@ -239,7 +248,11 @@ export async function writeCustomTitleSidecar(
   const text =
     typeof content === 'string'
       ? content
-      : JSON.stringify({ customTitle: content.customTitle, by: 'user', at: '2026-11-30T12:00:00.000Z' });
+      : JSON.stringify({
+          customTitle: content.customTitle,
+          by: 'user',
+          at: '2026-11-30T12:00:00.000Z',
+        });
   await writeFile(file, text, { mode: 0o600 });
   return file;
 }
@@ -258,10 +271,14 @@ export async function createSessionSidecarDirs(
     const folder = path.join(projectFolder, sessionId, name);
     await mkdir(folder, { recursive: true });
     if (name === 'subagents') {
-      const agent = new TranscriptBuilder({ sessionId, isSidechain: true }).user('synthetic subagent task').assistant('done');
+      const agent = new TranscriptBuilder({ sessionId, isSidechain: true })
+        .user('synthetic subagent task')
+        .assistant('done');
       await writeFile(path.join(folder, 'agent-synthetic.jsonl'), agent.text(), { mode: 0o600 });
     } else {
-      await writeFile(path.join(folder, 'synthetic-output.txt'), 'synthetic tool output\n', { mode: 0o600 });
+      await writeFile(path.join(folder, 'synthetic-output.txt'), 'synthetic tool output\n', {
+        mode: 0o600,
+      });
     }
     folders.push(folder);
   }
@@ -277,11 +294,17 @@ export async function createFileHistoryDir(configDir: string, sessionId: string)
 }
 
 /** A typical small session: prompt, reply, AI title, last prompt and owner record. */
-export function typicalSession(sessionId: string, defaults: Omit<SessionDefaults, 'sessionId'> = {}): TranscriptBuilder {
+export function typicalSession(
+  sessionId: string,
+  defaults: Omit<SessionDefaults, 'sessionId'> = {},
+): TranscriptBuilder {
   return new TranscriptBuilder({ sessionId, ...defaults })
     .user('Add a synthetic feature to the demo app')
     .assistant('Synthetic reply')
     .aiTitle('Synthetic feature work')
     .lastPrompt('Add a synthetic feature to the demo app')
-    .sessionOwner({ accountUuid: testUuid(1, '11111111'), organizationUuid: testUuid(2, '22222222') });
+    .sessionOwner({
+      accountUuid: testUuid(1, '11111111'),
+      organizationUuid: testUuid(2, '22222222'),
+    });
 }

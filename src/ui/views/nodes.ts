@@ -98,11 +98,15 @@ function hasKind(value: unknown, kind: string): value is Record<string, unknown>
 }
 
 export function isAccountNode(value: unknown): value is AccountNode {
-  return hasKind(value, 'account') && typeof value.accountId === 'string' && isUuid(value.accountId);
+  return (
+    hasKind(value, 'account') && typeof value.accountId === 'string' && isUuid(value.accountId)
+  );
 }
 
 export function isBindingNode(value: unknown): value is BindingNode {
-  return hasKind(value, 'binding') && typeof value.bindingId === 'string' && isUuid(value.bindingId);
+  return (
+    hasKind(value, 'binding') && typeof value.bindingId === 'string' && isUuid(value.bindingId)
+  );
 }
 
 export function isSessionNode(value: unknown): value is SessionNode {

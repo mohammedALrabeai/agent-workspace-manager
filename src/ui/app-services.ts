@@ -19,7 +19,11 @@ import type { DiagnosticsService, ReportExporter } from '../modules/diagnostics/
 import type { HistoryPolicyService } from '../modules/history/types';
 import type { TransactionManager } from '../modules/recovery/types';
 import type { TrustGuard } from '../modules/security/trust-guard';
-import type { ResumeService, SessionCatalog, SessionImportService } from '../modules/sessions/types';
+import type {
+  ResumeService,
+  SessionCatalog,
+  SessionImportService,
+} from '../modules/sessions/types';
 import type { ExtensionSettings } from '../modules/settings/types';
 import type { PanelAccountService, WindowAccountService } from '../modules/switching/types';
 import type { WorkspaceBindingService } from '../modules/workspaces/types';

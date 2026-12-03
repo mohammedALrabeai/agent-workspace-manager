@@ -50,7 +50,12 @@ function newReader(options: { cacheEntries?: number } = {}): BoundedTranscriptRe
 
 /** A transcript larger than two windows: head and tail separated by padding. */
 function largeSession(id = ID): TranscriptBuilder {
-  return new TranscriptBuilder({ sessionId: id, cwd: '/work/app', version: '2.1.330', gitBranch: 'start' })
+  return new TranscriptBuilder({
+    sessionId: id,
+    cwd: '/work/app',
+    version: '2.1.330',
+    gitBranch: 'start',
+  })
     .user('First synthetic prompt')
     .customTitle('Head custom title')
     .aiTitle('Head AI title')
@@ -79,7 +84,11 @@ describe('small transcripts (one read)', () => {
       creatorVersion: '2.1.334',
       lastWriterVersion: '2.1.334',
       entrypoint: 'cli',
-      owner: { accountUuid: testUuid(1, '11111111'), organizationUuid: testUuid(2, '22222222'), restricted: [] },
+      owner: {
+        accountUuid: testUuid(1, '11111111'),
+        organizationUuid: testUuid(2, '22222222'),
+        restricted: [],
+      },
       hasConversation: true,
       health: 'ok',
     });
@@ -91,7 +100,11 @@ describe('small transcripts (one read)', () => {
     await newReader().read(file, { previews: false });
     const transcriptReads = spy.mock.calls.filter(([target]) => target === file);
     expect(transcriptReads).toHaveLength(1);
-    expect(transcriptReads[0]?.slice(1)).toEqual([0, (await nfs.lstat(file))?.sizeBytes, { noFollow: true }]);
+    expect(transcriptReads[0]?.slice(1)).toEqual([
+      0,
+      (await nfs.lstat(file))?.sizeBytes,
+      { noFollow: true },
+    ]);
   });
 
   it('omits prompt previews when previews are disabled', async () => {
@@ -106,7 +119,12 @@ describe('small transcripts (one read)', () => {
     const file = await writeTranscript(configDir, PROJECT, { sessionId: ID, text: '' });
     const spy = vi.spyOn(nfs, 'readRange');
     const metadata = await newReader().read(file, { previews: true });
-    expect(metadata).toEqual({ sessionId: ID, isSidechain: false, hasConversation: false, health: 'empty' });
+    expect(metadata).toEqual({
+      sessionId: ID,
+      isSidechain: false,
+      hasConversation: false,
+      health: 'empty',
+    });
     expect(spy.mock.calls.filter(([target]) => target === file)).toHaveLength(0);
   });
 
@@ -124,7 +142,9 @@ describe('large transcripts (head and tail windows)', () => {
     expect(size).toBeGreaterThan(2 * WINDOW);
     const spy = vi.spyOn(nfs, 'readRange');
     await newReader().read(file, { previews: true, windowBytes: WINDOW });
-    expect(spy.mock.calls.filter(([target]) => target === file).map((call) => call.slice(1))).toEqual([
+    expect(
+      spy.mock.calls.filter(([target]) => target === file).map((call) => call.slice(1)),
+    ).toEqual([
       [0, WINDOW, { noFollow: true }],
       [size - WINDOW, WINDOW, { noFollow: true }],
     ]);
@@ -148,10 +168,16 @@ describe('large transcripts (head and tail windows)', () => {
   });
 
   it('uses the default 64 KiB window', async () => {
-    const file = await writeTranscript(configDir, PROJECT, largeSession().padTo(3 * DEFAULT_TRANSCRIPT_WINDOW_BYTES, 4000));
+    const file = await writeTranscript(
+      configDir,
+      PROJECT,
+      largeSession().padTo(3 * DEFAULT_TRANSCRIPT_WINDOW_BYTES, 4000),
+    );
     const spy = vi.spyOn(nfs, 'readRange');
     await newReader().read(file, { previews: false });
-    const lengths = spy.mock.calls.filter(([target]) => target === file).map(([, , length]) => length);
+    const lengths = spy.mock.calls
+      .filter(([target]) => target === file)
+      .map(([, , length]) => length);
     expect(lengths).toEqual([DEFAULT_TRANSCRIPT_WINDOW_BYTES, DEFAULT_TRANSCRIPT_WINDOW_BYTES]);
   });
 
@@ -163,7 +189,9 @@ describe('large transcripts (head and tail windows)', () => {
     const file = await writeTranscript(configDir, PROJECT, { sessionId: ID, text });
     const spy = vi.spyOn(nfs, 'readRange');
     const metadata = await newReader().read(file, { previews: false, windowBytes: WINDOW });
-    expect(spy.mock.calls.filter(([target]) => target === file).map((call) => call.slice(1, 3))).toEqual([[0, 2 * WINDOW]]);
+    expect(
+      spy.mock.calls.filter(([target]) => target === file).map((call) => call.slice(1, 3)),
+    ).toEqual([[0, 2 * WINDOW]]);
     expect(metadata.health).toBe('ok');
   });
 });
@@ -171,7 +199,9 @@ describe('large transcripts (head and tail windows)', () => {
 describe('custom-title sidecar', () => {
   it('is used when the tail has no custom title', async () => {
     const file = await writeTranscript(configDir, PROJECT, typicalSession(ID));
-    await writeCustomTitleSidecar(projectDir(configDir, PROJECT), ID, { customTitle: 'Renamed in the panel' });
+    await writeCustomTitleSidecar(projectDir(configDir, PROJECT), ID, {
+      customTitle: 'Renamed in the panel',
+    });
     expect(await newReader().read(file, { previews: false })).toMatchObject({
       title: 'Renamed in the panel',
       titleSource: 'custom',
@@ -179,8 +209,14 @@ describe('custom-title sidecar', () => {
   });
 
   it('loses to a custom-title record in the tail', async () => {
-    const file = await writeTranscript(configDir, PROJECT, typicalSession(ID).customTitle('Renamed with /rename'));
-    await writeCustomTitleSidecar(projectDir(configDir, PROJECT), ID, { customTitle: 'Panel name' });
+    const file = await writeTranscript(
+      configDir,
+      PROJECT,
+      typicalSession(ID).customTitle('Renamed with /rename'),
+    );
+    await writeCustomTitleSidecar(projectDir(configDir, PROJECT), ID, {
+      customTitle: 'Panel name',
+    });
     const spy = vi.spyOn(nfs, 'lstat');
     expect((await newReader().read(file, { previews: false })).title).toBe('Renamed with /rename');
     expect(spy.mock.calls.some(([target]) => target.endsWith('custom-title.json'))).toBe(false);
@@ -188,23 +224,33 @@ describe('custom-title sidecar', () => {
 
   it('beats a custom-title record that only appears in the head window', async () => {
     const file = await writeTranscript(configDir, PROJECT, largeSession());
-    await writeCustomTitleSidecar(projectDir(configDir, PROJECT), ID, { customTitle: 'Sidecar title' });
+    await writeCustomTitleSidecar(projectDir(configDir, PROJECT), ID, {
+      customTitle: 'Sidecar title',
+    });
     const metadata = await newReader().read(file, { previews: false, windowBytes: WINDOW });
     expect(metadata.title).toBe('Sidecar title');
   });
 
   it('is read with one bounded O_NOFOLLOW read', async () => {
     const file = await writeTranscript(configDir, PROJECT, typicalSession(ID));
-    const sidecar = await writeCustomTitleSidecar(projectDir(configDir, PROJECT), ID, { customTitle: 'Bounded' });
+    const sidecar = await writeCustomTitleSidecar(projectDir(configDir, PROJECT), ID, {
+      customTitle: 'Bounded',
+    });
     const spy = vi.spyOn(nfs, 'readRange');
     await newReader().read(file, { previews: false });
-    expect(spy.mock.calls.filter(([target]) => target === sidecar).map((call) => call.slice(1))).toEqual([
-      [0, CUSTOM_TITLE_SIDECAR_MAX_BYTES, { noFollow: true }],
-    ]);
+    expect(
+      spy.mock.calls.filter(([target]) => target === sidecar).map((call) => call.slice(1)),
+    ).toEqual([[0, CUSTOM_TITLE_SIDECAR_MAX_BYTES, { noFollow: true }]]);
   });
 
   it.each([
-    ['larger than 16 KiB', JSON.stringify({ customTitle: 'Too big', padding: 'p'.repeat(CUSTOM_TITLE_SIDECAR_MAX_BYTES) })],
+    [
+      'larger than 16 KiB',
+      JSON.stringify({
+        customTitle: 'Too big',
+        padding: 'p'.repeat(CUSTOM_TITLE_SIDECAR_MAX_BYTES),
+      }),
+    ],
     ['not JSON', 'customTitle = nope'],
     ['without customTitle', JSON.stringify({ by: 'user' })],
   ])('is ignored when %s', async (_label, content) => {
@@ -218,7 +264,9 @@ describe('custom-title sidecar', () => {
 
   it('is ignored when the sidecar path is a folder', async () => {
     const file = await writeTranscript(configDir, PROJECT, typicalSession(ID));
-    await mkdir(path.join(projectDir(configDir, PROJECT), ID, 'custom-title.json'), { recursive: true });
+    await mkdir(path.join(projectDir(configDir, PROJECT), ID, 'custom-title.json'), {
+      recursive: true,
+    });
     expect((await newReader().read(file, { previews: false })).titleSource).toBe('ai');
   });
 
@@ -244,7 +292,10 @@ describe('cache', () => {
     const file = await writeTranscript(configDir, PROJECT, typicalSession(ID));
     const reader = newReader();
     await reader.read(file, { previews: false });
-    await appendFile(file, `${JSON.stringify({ type: 'custom-title', customTitle: 'Appended', sessionId: ID })}\n`);
+    await appendFile(
+      file,
+      `${JSON.stringify({ type: 'custom-title', customTitle: 'Appended', sessionId: ID })}\n`,
+    );
     expect((await reader.read(file, { previews: false })).title).toBe('Appended');
   });
 
@@ -252,7 +303,9 @@ describe('cache', () => {
     const file = await writeTranscript(configDir, PROJECT, typicalSession(ID));
     const reader = newReader();
     expect((await reader.read(file, { previews: false })).firstPrompt).toBeUndefined();
-    expect((await reader.read(file, { previews: true })).firstPrompt).toBe('Add a synthetic feature to the demo app');
+    expect((await reader.read(file, { previews: true })).firstPrompt).toBe(
+      'Add a synthetic feature to the demo app',
+    );
     const spy = vi.spyOn(nfs, 'readRange');
     await reader.read(file, { previews: true, windowBytes: 512 });
     expect(spy.mock.calls.filter(([target]) => target === file).length).toBeGreaterThan(0);
@@ -262,7 +315,9 @@ describe('cache', () => {
     const file = await writeTranscript(configDir, PROJECT, typicalSession(ID));
     const reader = newReader();
     expect((await reader.read(file, { previews: false })).title).toBe('Synthetic feature work');
-    await writeCustomTitleSidecar(projectDir(configDir, PROJECT), ID, { customTitle: 'Renamed later' });
+    await writeCustomTitleSidecar(projectDir(configDir, PROJECT), ID, {
+      customTitle: 'Renamed later',
+    });
     expect((await reader.read(file, { previews: false })).title).toBe('Renamed later');
   });
 
@@ -284,14 +339,20 @@ describe('cache', () => {
 });
 
 describe('input validation and errors', () => {
-  it.each([0, -1, 1.5, MAX_TRANSCRIPT_WINDOW_BYTES + 1, Number.NaN])('refuses windowBytes %s', async (windowBytes) => {
-    const file = await writeTranscript(configDir, PROJECT, typicalSession(ID));
-    await expectAwmError(newReader().read(file, { previews: false, windowBytes }), 'AWM-VAL-001');
-  });
+  it.each([0, -1, 1.5, MAX_TRANSCRIPT_WINDOW_BYTES + 1, Number.NaN])(
+    'refuses windowBytes %s',
+    async (windowBytes) => {
+      const file = await writeTranscript(configDir, PROJECT, typicalSession(ID));
+      await expectAwmError(newReader().read(file, { previews: false, windowBytes }), 'AWM-VAL-001');
+    },
+  );
 
   it('accepts the largest allowed window', async () => {
     const file = await writeTranscript(configDir, PROJECT, typicalSession(ID));
-    const metadata = await newReader().read(file, { previews: false, windowBytes: MAX_TRANSCRIPT_WINDOW_BYTES });
+    const metadata = await newReader().read(file, {
+      previews: false,
+      windowBytes: MAX_TRANSCRIPT_WINDOW_BYTES,
+    });
     expect(metadata.health).toBe('ok');
   });
 
@@ -303,15 +364,28 @@ describe('input validation and errors', () => {
     ['an empty path', ''],
   ])('refuses %s before any file access', async (_label, filePath) => {
     const spy = vi.spyOn(nfs, 'lstat');
-    const error = await expectAwmError(newReader().read(filePath, { previews: false }), 'AWM-VAL-001');
+    const error = await expectAwmError(
+      newReader().read(filePath, { previews: false }),
+      'AWM-VAL-001',
+    );
     expect(error.details).toEqual({ field: 'transcriptPath', reason: 'not-a-transcript-path' });
     expect(spy).not.toHaveBeenCalled();
   });
 
   it('reports a missing transcript and a missing project folder as AWM-SES-001', async () => {
     await mkdir(projectDir(configDir, PROJECT), { recursive: true });
-    await expectAwmError(newReader().read(path.join(projectDir(configDir, PROJECT), `${ID}.jsonl`), { previews: false }), 'AWM-SES-001');
-    await expectAwmError(newReader().read(path.join(configDir, 'projects', 'absent', `${ID}.jsonl`), { previews: false }), 'AWM-SES-001');
+    await expectAwmError(
+      newReader().read(path.join(projectDir(configDir, PROJECT), `${ID}.jsonl`), {
+        previews: false,
+      }),
+      'AWM-SES-001',
+    );
+    await expectAwmError(
+      newReader().read(path.join(configDir, 'projects', 'absent', `${ID}.jsonl`), {
+        previews: false,
+      }),
+      'AWM-SES-001',
+    );
   });
 
   it('refuses a folder named like a transcript with AWM-FS-002', async () => {
@@ -326,7 +400,10 @@ describe('read failures (in-memory file system)', () => {
   const folder = '/cfg/projects/-work-app';
   const file = `${folder}/${ID}.jsonl`;
 
-  function memoryReader(fs: MemoryFileSystem, logger = memoryLogger().logger): BoundedTranscriptReader {
+  function memoryReader(
+    fs: MemoryFileSystem,
+    logger = memoryLogger().logger,
+  ): BoundedTranscriptReader {
     return new BoundedTranscriptReader({ fs, platform: 'linux', logger });
   }
 
@@ -338,7 +415,10 @@ describe('read failures (in-memory file system)', () => {
     const fs = memoryFs();
     const vanished = new AwmError('AWM-FS-001', { details: { errno: 'ENOENT' } });
     vi.spyOn(fs, 'readRange').mockRejectedValueOnce(vanished);
-    const error = await expectAwmError(memoryReader(fs).read(file, { previews: false }), 'AWM-SES-001');
+    const error = await expectAwmError(
+      memoryReader(fs).read(file, { previews: false }),
+      'AWM-SES-001',
+    );
     expect(error.details).toEqual({ reason: 'transcript-vanished' });
     expect(error.cause).toBe(vanished);
   });
@@ -351,7 +431,9 @@ describe('read failures (in-memory file system)', () => {
 
   it('passes other read failures through as AwmErrors', async () => {
     const fs = memoryFs();
-    vi.spyOn(fs, 'readRange').mockRejectedValueOnce(Object.assign(new Error('denied'), { code: 'EACCES' }));
+    vi.spyOn(fs, 'readRange').mockRejectedValueOnce(
+      Object.assign(new Error('denied'), { code: 'EACCES' }),
+    );
     await expectAwmError(memoryReader(fs).read(file, { previews: false }), 'AWM-PERM-001');
     vi.spyOn(fs, 'readRange').mockRejectedValueOnce(new AwmError('AWM-FS-005'));
     await expectAwmError(memoryReader(fs).read(file, { previews: false }), 'AWM-FS-005');
@@ -365,7 +447,9 @@ describe('read failures (in-memory file system)', () => {
     const fs = memoryFs().dir(sidecarFolder).file(sidecar, '{"customTitle":"Secret title"}');
     vi.spyOn(fs, 'readRange').mockImplementation(async (target, position, length) => {
       if (target === sidecar) throw new AwmError('AWM-PERM-001');
-      return MemoryFileSystem.prototype.readRange.call(fs, target, position, length, { noFollow: true });
+      return MemoryFileSystem.prototype.readRange.call(fs, target, position, length, {
+        noFollow: true,
+      });
     });
     const { logger, sink } = memoryLogger();
     const metadata = await memoryReader(fs, logger).read(file, { previews: false });

@@ -77,18 +77,51 @@ export class ConfigurationExtensionSettings implements ExtensionSettings, Dispos
     return {
       ...(executable ? { claudeExecutablePath: executable } : {}),
       ...(accountsRoot ? { accountsRoot } : {}),
-      useOfficialExtensionBinary: this.bool(SETTINGS.claudeUseOfficialExtensionBinary, DEFAULTS.useOfficialExtensionBinary),
-      verifyOnWindowOpen: this.bool(SETTINGS.verificationVerifyOnWindowOpen, DEFAULTS.verifyOnWindowOpen),
-      verificationMaxAgeMinutes: this.int(SETTINGS.verificationMaxAgeMinutes, DEFAULTS.verificationMaxAgeMinutes, 5, 43_200),
-      applyToNewTerminals: this.bool(SETTINGS.terminalApplyToNewTerminals, DEFAULTS.applyToNewTerminals),
-      skipIdeAutoInstall: this.bool(SETTINGS.terminalSkipIdeAutoInstall, DEFAULTS.skipIdeAutoInstall),
+      useOfficialExtensionBinary: this.bool(
+        SETTINGS.claudeUseOfficialExtensionBinary,
+        DEFAULTS.useOfficialExtensionBinary,
+      ),
+      verifyOnWindowOpen: this.bool(
+        SETTINGS.verificationVerifyOnWindowOpen,
+        DEFAULTS.verifyOnWindowOpen,
+      ),
+      verificationMaxAgeMinutes: this.int(
+        SETTINGS.verificationMaxAgeMinutes,
+        DEFAULTS.verificationMaxAgeMinutes,
+        5,
+        43_200,
+      ),
+      applyToNewTerminals: this.bool(
+        SETTINGS.terminalApplyToNewTerminals,
+        DEFAULTS.applyToNewTerminals,
+      ),
+      skipIdeAutoInstall: this.bool(
+        SETTINGS.terminalSkipIdeAutoInstall,
+        DEFAULTS.skipIdeAutoInstall,
+      ),
       showPreviews: this.bool(SETTINGS.sessionsShowPreviews, DEFAULTS.showPreviews),
-      maxSessionsPerAccount: this.int(SETTINGS.sessionsMaxPerAccount, DEFAULTS.maxSessionsPerAccount, 20, 5000),
-      enableGlobalSharing: this.bool(SETTINGS.historyEnableGlobalSharing, DEFAULTS.enableGlobalSharing),
-      maxAutomaticBackups: this.int(SETTINGS.backupMaxAutomaticBackups, DEFAULTS.maxAutomaticBackups, 1, 500),
+      maxSessionsPerAccount: this.int(
+        SETTINGS.sessionsMaxPerAccount,
+        DEFAULTS.maxSessionsPerAccount,
+        20,
+        5000,
+      ),
+      enableGlobalSharing: this.bool(
+        SETTINGS.historyEnableGlobalSharing,
+        DEFAULTS.enableGlobalSharing,
+      ),
+      maxAutomaticBackups: this.int(
+        SETTINGS.backupMaxAutomaticBackups,
+        DEFAULTS.maxAutomaticBackups,
+        1,
+        500,
+      ),
       backupMaxAgeDays: this.int(SETTINGS.backupMaxAgeDays, DEFAULTS.backupMaxAgeDays, 0, 3650),
       statusBarEnabled: this.bool(SETTINGS.statusBarEnabled, DEFAULTS.statusBarEnabled),
-      showIdentityInTooltip: this.bool(SETTINGS.statusBarShowIdentityInTooltip, DEFAULTS.showIdentityInTooltip),
+      showIdentityInTooltip: this.bool(
+        SETTINGS.statusBarShowIdentityInTooltip,
+        DEFAULTS.showIdentityInTooltip,
+      ),
       redactReports: this.bool(SETTINGS.diagnosticsRedactReports, DEFAULTS.redactReports),
     };
   }

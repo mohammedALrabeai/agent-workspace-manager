@@ -30,8 +30,14 @@ const RULES = [
     re: /"(?:accessToken|refreshToken|access_token|refresh_token|claudeAiOauth)"\s*:\s*"[^"]{12,}"/,
   },
   // Generic personal paths. Conventional placeholder names used in tests and docs are allowed.
-  { id: 'macos-personal-path', re: new RegExp(`/Users/(?!${PLACEHOLDERS})[a-z][a-z0-9._-]+/`, 'i') },
-  { id: 'windows-personal-path', re: new RegExp(`[A-Za-z]:\\\\Users\\\\(?!${PLACEHOLDERS})[A-Za-z][\\w.-]+\\\\`, 'i') },
+  {
+    id: 'macos-personal-path',
+    re: new RegExp(`/Users/(?!${PLACEHOLDERS})[a-z][a-z0-9._-]+/`, 'i'),
+  },
+  {
+    id: 'windows-personal-path',
+    re: new RegExp(`[A-Za-z]:\\\\Users\\\\(?!${PLACEHOLDERS})[A-Za-z][\\w.-]+\\\\`, 'i'),
+  },
   { id: 'linux-personal-path', re: new RegExp(`/home/(?!${PLACEHOLDERS})[a-z][a-z0-9._-]+/`, 'i') },
   // "Trojan Source" (CVE-2021-42574): invisible bidirectional control characters must never appear in
   // the repository; write them as \\u escapes in source code instead.
@@ -51,14 +57,28 @@ const realUser = (() => {
 })();
 if (realUser && realUser.length >= 3 && !new RegExp(`^${PLACEHOLDERS}$`, 'i').test(realUser)) {
   const escaped = realUser.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  RULES.push({ id: 'current-user-path', re: new RegExp(`[/\\\\](?:Users|home)[/\\\\]${escaped}(?:[/\\\\]|$)`, 'i') });
+  RULES.push({
+    id: 'current-user-path',
+    re: new RegExp(`[/\\\\](?:Users|home)[/\\\\]${escaped}(?:[/\\\\]|$)`, 'i'),
+  });
 }
 const realHome = homedir();
 if (realHome && realHome.length > 3) {
-  RULES.push({ id: 'current-home-dir', re: new RegExp(realHome.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i') });
+  RULES.push({
+    id: 'current-home-dir',
+    re: new RegExp(realHome.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i'),
+  });
 }
 
-const SKIP_DIRS = new Set(['node_modules', '.git', 'dist', 'out', 'coverage', '.vscode-test', '.qodo']);
+const SKIP_DIRS = new Set([
+  'node_modules',
+  '.git',
+  'dist',
+  'out',
+  'coverage',
+  '.vscode-test',
+  '.qodo',
+]);
 const SKIP_EXT = /\.(png|jpe?g|gif|ico|webp|vsix|zip|gz|woff2?|ttf|lock)$/i;
 const SKIP_FILES = new Set(['package-lock.json']);
 

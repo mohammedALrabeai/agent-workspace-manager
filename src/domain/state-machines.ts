@@ -153,7 +153,11 @@ export type WindowAccountEvent =
   | { readonly type: 'CONFLICT_RESOLVED' }
   | { readonly type: 'ACCOUNT_CHANGED' }; // e.g. account expired/removed/edited elsewhere
 
-const fromAnyWindow = { SELECT: 'switching', CLEAR: 'no-account', CONFLICT_DETECTED: 'conflict' } as const;
+const fromAnyWindow = {
+  SELECT: 'switching',
+  CLEAR: 'no-account',
+  CONFLICT_DETECTED: 'conflict',
+} as const;
 
 export const WINDOW_ACCOUNT_MACHINE: MachineDefinition<WindowAccountPhase, WindowAccountEvent> = {
   name: 'window-account',

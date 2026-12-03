@@ -73,7 +73,12 @@ export interface OwnedRoots {
 export interface FileSystem {
   readText(path: string, options?: ReadTextOptions): Promise<string>;
   /** Reads at most `length` bytes starting at `position` (for head/tail metadata reads). */
-  readRange(path: string, position: number, length: number, options?: ReadRangeOptions): Promise<Buffer>;
+  readRange(
+    path: string,
+    position: number,
+    length: number,
+    options?: ReadRangeOptions,
+  ): Promise<Buffer>;
   writeTextAtomic(path: string, text: string, options?: WriteOptions): Promise<void>;
   exists(path: string): Promise<boolean>;
   /** Follows links. Undefined when the path does not exist. */

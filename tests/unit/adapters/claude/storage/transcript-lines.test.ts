@@ -14,7 +14,11 @@ describe('completeLines', () => {
   const text = 'first\nsecond\nthird';
 
   it('keeps every line of a whole-file window', () => {
-    expect(completeLines({ text, atStart: true, atEnd: true })).toEqual(['first', 'second', 'third']);
+    expect(completeLines({ text, atStart: true, atEnd: true })).toEqual([
+      'first',
+      'second',
+      'third',
+    ]);
   });
 
   it('drops the partial last line of a head window', () => {

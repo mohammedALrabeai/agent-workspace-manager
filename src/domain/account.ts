@@ -88,12 +88,19 @@ export type AccountHealth =
 
 export const MAX_LABEL_LENGTH = 48;
 
-export function isSameConfigDir(a: ConfigDirRef, b: ConfigDirRef, keyOf: (p: string) => string): boolean {
+export function isSameConfigDir(
+  a: ConfigDirRef,
+  b: ConfigDirRef,
+  keyOf: (p: string) => string,
+): boolean {
   if (a.kind === 'default' || b.kind === 'default') return a.kind === b.kind;
   return keyOf(a.path) === keyOf(b.path);
 }
 
-export function sameIdentity(a: AccountIdentity | undefined, b: AccountIdentity | undefined): boolean {
+export function sameIdentity(
+  a: AccountIdentity | undefined,
+  b: AccountIdentity | undefined,
+): boolean {
   if (!a || !b) return false;
   const norm = (v: string | undefined): string | undefined => v?.trim().toLowerCase();
   if (a.email && b.email && norm(a.email) !== norm(b.email)) return false;

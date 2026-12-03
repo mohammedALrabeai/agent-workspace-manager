@@ -1,3 +1,4 @@
+import type { AwmError } from '../../core/errors';
 import type { Event } from '../../core/events';
 import type { RegistryDocument, RegistryMutation } from '../../domain/registry';
 
@@ -14,6 +15,12 @@ export interface RegistryStore {
   update(mutation: RegistryMutation): Promise<RegistryDocument>;
   /** Fires after this or another window changed the registry file (polling/watch based). */
   readonly onDidChange: Event<RegistryDocument>;
+  /** True when the file has a newer schema: updates are refused and the file is never overwritten. */
+  readonly readOnly: boolean;
+  /** Problem met while loading (corrupt file preserved aside, newer schema, unreadable file). */
+  readonly lastLoadError: AwmError | undefined;
+  /** Re-reads the file now if it changed on disk (also done periodically by polling). */
+  checkForChanges(): Promise<void>;
   /** Absolute path of the registry file. */
   readonly filePath: string;
   dispose(): void;
@@ -46,5 +53,9 @@ export interface FileLock {
    * Advisory and NOT re-entrant (a nested withLock on the same path times out with AWM-CONC-002), and there
    * is no heartbeat: `fn` must finish well within `staleMs` (default 30 s).
    */
-  withLock<T>(lockPath: string, fn: () => Promise<T>, options?: { timeoutMs?: number; staleMs?: number }): Promise<T>;
+  withLock<T>(
+    lockPath: string,
+    fn: () => Promise<T>,
+    options?: { timeoutMs?: number; staleMs?: number },
+  ): Promise<T>;
 }

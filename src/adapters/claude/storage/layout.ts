@@ -149,7 +149,10 @@ export class ClaudeLayoutService implements ClaudeLayout {
     return found;
   }
 
-  private async fileHistoryDir(configDirPath: string, sessionId: string): Promise<string | undefined> {
+  private async fileHistoryDir(
+    configDirPath: string,
+    sessionId: string,
+  ): Promise<string | undefined> {
     const root = this.path.join(configDirPath, FILE_HISTORY_DIR_NAME);
     if (!(await this.isRealDirectory(root, FILE_HISTORY_DIR_NAME))) return undefined;
     const dir = this.path.join(root, sessionId);
@@ -159,7 +162,8 @@ export class ClaudeLayoutService implements ClaudeLayout {
   /** True for a real directory. A link is logged (folder role only, never a path) and treated as absent. */
   private async isRealDirectory(path: string, role: string): Promise<boolean> {
     const kind = entryKindOf(await this.fs.lstat(path));
-    if (kind === 'link') this.logger.warn('Linked folder in a Claude config dir ignored', { folder: role });
+    if (kind === 'link')
+      this.logger.warn('Linked folder in a Claude config dir ignored', { folder: role });
     return kind === 'directory';
   }
 

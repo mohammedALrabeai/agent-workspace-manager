@@ -67,6 +67,8 @@ if (watch) {
   const result = await esbuild.build(options);
   if (!e2e && result.metafile) {
     const bytes = Object.values(result.metafile.outputs).reduce((sum, o) => sum + o.bytes, 0);
-    console.log(`[build] ${production ? 'production' : 'development'} bundle: ${(bytes / 1024).toFixed(1)} KiB`);
+    console.log(
+      `[build] ${production ? 'production' : 'development'} bundle: ${(bytes / 1024).toFixed(1)} KiB`,
+    );
   }
 }

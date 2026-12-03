@@ -16,7 +16,10 @@ export const TRANSCRIPT_EXTENSION = '.jsonl';
  * Session sidecar folders that belong with a copied session. `mcp-tasks/` is deliberately absent: running
  * MCP tasks belong to the source account (§7.2).
  */
-export const SESSION_SIDECAR_DIR_NAMES: readonly string[] = Object.freeze(['subagents', 'tool-results']);
+export const SESSION_SIDECAR_DIR_NAMES: readonly string[] = Object.freeze([
+  'subagents',
+  'tool-results',
+]);
 
 /**
  * "<uuid>.jsonl": the uuid part in any letter case, the extension exactly as Claude Code writes it. Rejects

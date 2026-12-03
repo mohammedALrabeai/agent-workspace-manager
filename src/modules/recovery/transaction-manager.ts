@@ -51,6 +51,7 @@ const JOURNAL_STATUSES: readonly JournalStatus[] = [
   'rolling-back',
   'rolled-back',
   'failed',
+  'resolved',
 ];
 const STEP_STATUSES: readonly JournalStep['status'][] = [
   'pending',
@@ -203,13 +204,11 @@ export class JournalTransactionManager implements TransactionManager {
 
   async markResolved(journalId: string): Promise<TransactionJournal> {
     const journal = await this.readJournal(requireJournalId(journalId));
-    if (!INCOMPLETE_STATUSES.has(journal.status)) return journal;
+    // Incomplete journals and failed rollbacks (AWM-TX-002, manual recovery) can be acknowledged;
+    // committed / rolled-back / resolved journals are returned unchanged.
+    if (!INCOMPLETE_STATUSES.has(journal.status) && journal.status !== 'failed') return journal;
     this.assertNotHeldElsewhere(journal);
-    const resolved = await this.persist({
-      ...journal,
-      status: 'failed',
-      errorCode: journal.errorCode ?? 'AWM-TX-001',
-    });
+    const resolved = await this.persist({ ...journal, status: 'resolved' });
     this.logger.info('Transaction journal marked as resolved by the user', {
       journalId: journal.id,
     });

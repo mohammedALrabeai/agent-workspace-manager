@@ -47,10 +47,17 @@ export interface WorkspaceBindingRecord {
 }
 
 export type BindingResolution =
-  | { readonly status: 'bound'; readonly binding: WorkspaceBindingRecord; readonly via: 'exact' | 'worktree' }
+  | {
+      readonly status: 'bound';
+      readonly binding: WorkspaceBindingRecord;
+      readonly via: 'exact' | 'worktree';
+    }
   | { readonly status: 'unbound' }
   /** Binding exists but its account is missing/unavailable: never fall back silently. */
   | { readonly status: 'account-unavailable'; readonly binding: WorkspaceBindingRecord }
   /** No binding for this path, but a binding whose folder disappeared looks like a match (moved/renamed). */
   | { readonly status: 'possibly-moved'; readonly candidates: readonly WorkspaceBindingRecord[] }
-  | { readonly status: 'not-bindable'; readonly reason: 'empty-window' | 'untitled-multi-root' | 'non-file' };
+  | {
+      readonly status: 'not-bindable';
+      readonly reason: 'empty-window' | 'untitled-multi-root' | 'non-file';
+    };

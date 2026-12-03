@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { ConfigurationExtensionSettings, SETTINGS_DEFAULTS } from '../../../../src/modules/settings/extension-settings';
+import {
+  ConfigurationExtensionSettings,
+  SETTINGS_DEFAULTS,
+} from '../../../../src/modules/settings/extension-settings';
 import { FakeSettingsPort } from '../../../support/fakes';
 
 const K = (k: string) => `agentWorkspaceManager.${k}`;

@@ -84,13 +84,19 @@ export class MemoryFileSystem implements FileSystem {
     return this.entries.has(path);
   }
 
-  async readRange(path: string, position: number, length: number, options: ReadRangeOptions = {}): Promise<Buffer> {
+  async readRange(
+    path: string,
+    position: number,
+    length: number,
+    options: ReadRangeOptions = {},
+  ): Promise<Buffer> {
     this.record({ op: 'readRange', path, position, length });
     const entry = this.requireEntry(path);
     if (isLink(entry) && options.noFollow === true) {
       throw new AwmError('AWM-FS-005', { details: { reason: 'link-refused' } });
     }
-    if (entry.type !== 'file') throw new AwmError('AWM-FS-002', { details: { reason: 'not-a-regular-file' } });
+    if (entry.type !== 'file')
+      throw new AwmError('AWM-FS-002', { details: { reason: 'not-a-regular-file' } });
     return Buffer.from(entry.content.subarray(position, position + length));
   }
 
@@ -98,7 +104,8 @@ export class MemoryFileSystem implements FileSystem {
     this.record({ op: 'readText', path });
     const entry = this.resolve(path)?.entry;
     if (entry === undefined) throw new AwmError('AWM-FS-001', { details: { errno: 'ENOENT' } });
-    if (entry.type !== 'file') throw new AwmError('AWM-FS-002', { details: { reason: 'not-a-regular-file' } });
+    if (entry.type !== 'file')
+      throw new AwmError('AWM-FS-002', { details: { reason: 'not-a-regular-file' } });
     const maxBytes = options.maxBytes ?? 5 * 1024 * 1024;
     if (entry.content.length > maxBytes) {
       throw new AwmError('AWM-FS-008', { details: { sizeBytes: entry.content.length, maxBytes } });
@@ -165,13 +172,27 @@ export class MemoryFileSystem implements FileSystem {
     throw unsupported(`setTimes ${path}`);
   }
 
-  private put(path: string, type: FileStat['type'], content: Buffer, mtimeMs: number, target?: string): this {
-    this.entries.set(path, { type, content, mtimeMs, ino: this.nextIno++, ...(target === undefined ? {} : { target }) });
+  private put(
+    path: string,
+    type: FileStat['type'],
+    content: Buffer,
+    mtimeMs: number,
+    target?: string,
+  ): this {
+    this.entries.set(path, {
+      type,
+      content,
+      mtimeMs,
+      ino: this.nextIno++,
+      ...(target === undefined ? {} : { target }),
+    });
     return this;
   }
 
   /** Follows link targets (a link without a target, or a missing target, does not resolve). */
-  private resolve(path: string): { readonly path: string; readonly entry: MemoryEntry } | undefined {
+  private resolve(
+    path: string,
+  ): { readonly path: string; readonly entry: MemoryEntry } | undefined {
     let current = path;
     for (let hop = 0; hop <= MAX_LINK_HOPS; hop++) {
       const entry = this.entries.get(current);

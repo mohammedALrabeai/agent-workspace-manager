@@ -100,7 +100,9 @@ describe('encodeProjectDirName: long names (> 200 characters)', () => {
   it('hashes case-sensitively (paths that differ only in letter case get different suffixes)', () => {
     const lower = `${base}/${'alpha-'.repeat(4)}final`;
     const upper = `${base}/${'ALPHA-'.repeat(4)}FINAL`;
-    expect(encodeProjectDirName(lower).slice(0, 200)).toBe(encodeProjectDirName(upper).slice(0, 200));
+    expect(encodeProjectDirName(lower).slice(0, 200)).toBe(
+      encodeProjectDirName(upper).slice(0, 200),
+    );
     expect(encodeProjectDirName(lower)).not.toBe(encodeProjectDirName(upper));
   });
 

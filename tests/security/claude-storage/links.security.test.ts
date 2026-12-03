@@ -90,7 +90,10 @@ describe('transcript reader', () => {
     await mkdir(path.join(accountB, 'projects'), { recursive: true });
     linkDirectory(projectDir(accountA, PROJECT), projectDir(accountB, PROJECT));
     const spy = vi.spyOn(nfs, 'readRange');
-    await expectAwmError(reader().read(transcriptPath(accountB, PROJECT, ID), { previews: true }), 'AWM-FS-005');
+    await expectAwmError(
+      reader().read(transcriptPath(accountB, PROJECT, ID), { previews: true }),
+      'AWM-FS-005',
+    );
     expect(spy).not.toHaveBeenCalled();
   });
 
@@ -122,7 +125,9 @@ describe('transcript reader', () => {
   it('refuses junctions as well (simulated Windows junctions)', async () => {
     const folder = 'C:\\Users\\Tester\\.claude\\projects\\C--work-app';
     const file = `${folder}\\${ID}.jsonl`;
-    const junctionFolder = new MemoryFileSystem().link(folder, 'junction').file(file, typicalSession(ID).text());
+    const junctionFolder = new MemoryFileSystem()
+      .link(folder, 'junction')
+      .file(file, typicalSession(ID).text());
     const junctionFile = new MemoryFileSystem().dir(folder).link(file, 'junction');
     for (const fs of [junctionFolder, junctionFile]) {
       const winReader = new BoundedTranscriptReader({ fs, platform: 'win32' });
@@ -136,7 +141,10 @@ describe('layout: retention setting', () => {
   posixIt('never reads a settings.json that is a link to a credential file', async () => {
     const credentials = path.join(accountB, '.credentials.json');
     await mkdir(accountB, { recursive: true });
-    await writeFile(credentials, JSON.stringify({ cleanupPeriodDays: 5, claudeAiOauth: { accessToken: LEAK } }));
+    await writeFile(
+      credentials,
+      JSON.stringify({ cleanupPeriodDays: 5, claudeAiOauth: { accessToken: LEAK } }),
+    );
     await symlink(credentials, path.join(accountB, 'settings.json'));
     const spy = vi.spyOn(nfs, 'readText');
     expect(await layout().readCleanupPeriodDays(accountB)).toBeUndefined();
@@ -170,10 +178,17 @@ describe('layout: session artifacts', () => {
   });
 
   it('leaves out linked sidecar folders and logs the folder role, never a path', async () => {
-    const [foreignSubagents] = await createSessionSidecarDirs(projectDir(accountA, PROJECT), ID, ['subagents']);
+    const [foreignSubagents] = await createSessionSidecarDirs(projectDir(accountA, PROJECT), ID, [
+      'subagents',
+    ]);
     const transcript = await writeTranscript(accountB, PROJECT, typicalSession(ID));
-    const [toolResults] = await createSessionSidecarDirs(projectDir(accountB, PROJECT), ID, ['tool-results']);
-    linkDirectory(foreignSubagents ?? '', path.join(projectDir(accountB, PROJECT), ID, 'subagents'));
+    const [toolResults] = await createSessionSidecarDirs(projectDir(accountB, PROJECT), ID, [
+      'tool-results',
+    ]);
+    linkDirectory(
+      foreignSubagents ?? '',
+      path.join(projectDir(accountB, PROJECT), ID, 'subagents'),
+    );
     const { logger, sink } = memoryLogger();
     expect(await layout(logger).sessionArtifacts(accountB, PROJECT, ID)).toEqual({
       transcript,
@@ -197,12 +212,16 @@ describe('layout: session artifacts', () => {
     const foreignCheckpoints = await createFileHistoryDir(accountA, ID);
     await mkdir(path.join(accountB, 'file-history'), { recursive: true });
     linkDirectory(foreignCheckpoints, path.join(accountB, 'file-history', ID));
-    expect(await layout().sessionArtifacts(accountB, PROJECT, ID)).not.toHaveProperty('fileHistoryDir');
+    expect(await layout().sessionArtifacts(accountB, PROJECT, ID)).not.toHaveProperty(
+      'fileHistoryDir',
+    );
 
     const accountC = path.join(tmp.path, 'account-c');
     await writeTranscript(accountC, PROJECT, typicalSession(ID));
     linkDirectory(path.join(accountA, 'file-history'), path.join(accountC, 'file-history'));
-    expect(await layout().sessionArtifacts(accountC, PROJECT, ID)).not.toHaveProperty('fileHistoryDir');
+    expect(await layout().sessionArtifacts(accountC, PROJECT, ID)).not.toHaveProperty(
+      'fileHistoryDir',
+    );
   });
 
   it('treats simulated Windows junctions like links', async () => {
@@ -215,13 +234,19 @@ describe('layout: session artifacts', () => {
       .link(`${folder}\\${ID}\\subagents`, 'junction')
       .dir(`${folder}\\${ID}\\tool-results`)
       .link(`${config}\\file-history`, 'junction');
-    const winLayout = new ClaudeLayoutService({ fs, platform: testPlatform('win32', 'C:\\Users\\Tester') });
+    const winLayout = new ClaudeLayoutService({
+      fs,
+      platform: testPlatform('win32', 'C:\\Users\\Tester'),
+    });
     expect(await winLayout.sessionArtifacts(config, 'C--work-app', ID)).toEqual({
       transcript: `${folder}\\${ID}.jsonl`,
       sidecarDirs: [`${folder}\\${ID}\\tool-results`],
     });
     const junctionProject = new MemoryFileSystem().link(folder, 'junction');
-    const refused = new ClaudeLayoutService({ fs: junctionProject, platform: testPlatform('win32', 'C:\\Users\\Tester') });
+    const refused = new ClaudeLayoutService({
+      fs: junctionProject,
+      platform: testPlatform('win32', 'C:\\Users\\Tester'),
+    });
     await expectAwmError(refused.sessionArtifacts(config, 'C--work-app', ID), 'AWM-FS-005');
   });
 });

@@ -14,7 +14,12 @@ import { toPlatformId } from '../../../src/adapters/platforms';
 import type { FileSystem } from '../../../src/infrastructure/fs/types';
 import { NodeFileSystem } from '../../../src/infrastructure/fs/node-file-system';
 import { createTempDir, type TempDir } from '../../support/fakes';
-import { projectDir, testUuid, typicalSession, writeTranscript } from '../../fixtures/transcripts/builder';
+import {
+  projectDir,
+  testUuid,
+  typicalSession,
+  writeTranscript,
+} from '../../fixtures/transcripts/builder';
 import { expectAwmError, testPlatform } from '../../fixtures/transcripts/support';
 
 const PROJECT = '-work-app';
@@ -36,8 +41,8 @@ afterEach(async () => {
 
 /** Spies on every FileSystem method used by the adapter, so "no access at all" can be asserted. */
 function spyAll(fs: FileSystem): Array<ReturnType<typeof vi.spyOn>> {
-  return (['lstat', 'stat', 'readRange', 'readText', 'readdir', 'exists', 'realpath'] as const).map((method) =>
-    vi.spyOn(fs, method),
+  return (['lstat', 'stat', 'readRange', 'readText', 'readdir', 'exists', 'realpath'] as const).map(
+    (method) => vi.spyOn(fs, method),
   );
 }
 
@@ -77,9 +82,14 @@ describe('layout: session artifacts', () => {
     await writeTranscript(configDir, PROJECT, typicalSession(ID));
     const spy = vi.spyOn(nfs, 'lstat');
     await layout().sessionArtifacts(configDir, PROJECT, ID);
-    const allowedRoots = [path.join(configDir, 'projects', PROJECT), path.join(configDir, 'file-history')];
+    const allowedRoots = [
+      path.join(configDir, 'projects', PROJECT),
+      path.join(configDir, 'file-history'),
+    ];
     for (const [target] of spy.mock.calls) {
-      expect(allowedRoots.some((root) => target === root || target.startsWith(`${root}${path.sep}`))).toBe(true);
+      expect(
+        allowedRoots.some((root) => target === root || target.startsWith(`${root}${path.sep}`)),
+      ).toBe(true);
     }
   });
 });
@@ -89,7 +99,10 @@ describe('transcript reader', () => {
     const folder = projectDir(configDir, PROJECT);
     await mkdir(folder, { recursive: true });
     // A planted sidecar one level up: an id of ".." would make "<folder>/../custom-title.json" reachable.
-    await writeFile(path.join(configDir, 'projects', 'custom-title.json'), '{"customTitle":"planted"}');
+    await writeFile(
+      path.join(configDir, 'projects', 'custom-title.json'),
+      '{"customTitle":"planted"}',
+    );
     const spies = spyAll(nfs);
     const reader = new BoundedTranscriptReader({ fs: nfs });
     for (const name of ['...jsonl', '..jsonl', '.jsonl', `..${path.sep}${ID}.jsonl.x`]) {
@@ -133,7 +146,9 @@ describe('encoder output is always one safe segment', () => {
     };
     for (let round = 0; round < 500; round++) {
       const length = 1 + Math.floor(random() * 400);
-      const input = Array.from({ length }, () => String.fromCharCode(Math.floor(random() * 0x10000))).join('');
+      const input = Array.from({ length }, () =>
+        String.fromCharCode(Math.floor(random() * 0x10000)),
+      ).join('');
       expect(encodeProjectDirName(input)).toMatch(/^[A-Za-z0-9-]+$/);
     }
   });

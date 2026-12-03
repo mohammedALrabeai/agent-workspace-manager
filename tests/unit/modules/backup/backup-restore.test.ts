@@ -485,6 +485,28 @@ describe('applyRetention', () => {
     expect(await s.service.applyRetention({ maxAutomaticBackups: 2, maxAgeDays: 0 })).toEqual([]);
   });
 
+  it('never removes protected backups (referenced by incomplete journals)', async () => {
+    const s = setup();
+    const auto = await automatic(s, 4, 1000);
+    const protectedId = auto[0]?.id ?? '';
+
+    const removed = await s.service.applyRetention({
+      maxAutomaticBackups: 1,
+      maxAgeDays: 0,
+      protectedBackupIds: [protectedId],
+    });
+
+    expect([...removed].sort()).toEqual([auto[1]?.id, auto[2]?.id].sort());
+    expect((await s.service.list()).map((b) => b.id)).toContain(protectedId);
+    await expect(
+      s.service.applyRetention({
+        maxAutomaticBackups: 1,
+        maxAgeDays: 0,
+        protectedBackupIds: [42 as unknown as string],
+      }),
+    ).rejects.toMatchObject({ code: 'AWM-VAL-001' });
+  });
+
   it('removes automatic backups older than maxAgeDays only', async () => {
     const s = setup();
     const file = path.join(s.work, 'f.txt');

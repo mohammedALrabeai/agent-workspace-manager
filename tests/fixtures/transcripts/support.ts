@@ -31,12 +31,16 @@ export function linkDirectory(target: string, link: string): void {
 }
 
 /** Awaits a rejection and asserts it is an AwmError with `code`. */
-export async function expectAwmError(promise: Promise<unknown>, code: ErrorCode): Promise<AwmError> {
+export async function expectAwmError(
+  promise: Promise<unknown>,
+  code: ErrorCode,
+): Promise<AwmError> {
   const outcome = await promise.then(
     () => ({ rejected: false as const }),
     (error: unknown) => ({ rejected: true as const, error }),
   );
-  if (!outcome.rejected) throw new Error(`expected a rejection with ${code}, but the promise resolved`);
+  if (!outcome.rejected)
+    throw new Error(`expected a rejection with ${code}, but the promise resolved`);
   expect(isAwmError(outcome.error)).toBe(true);
   const error = outcome.error as AwmError;
   expect(error.code).toBe(code);

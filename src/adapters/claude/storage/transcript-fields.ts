@@ -98,7 +98,9 @@ export function isoTimestamp(value: unknown): string | undefined {
  */
 export function restrictionMarkers(value: unknown): string[] {
   if (value === undefined || value === null || value === false) return [];
-  const entries: readonly unknown[] = Array.isArray(value) ? (value as readonly unknown[]) : [value];
+  const entries: readonly unknown[] = Array.isArray(value)
+    ? (value as readonly unknown[])
+    : [value];
   const markers = new Set<string>();
   for (const entry of entries) {
     if (markers.size === MAX_RESTRICTION_MARKERS) break;

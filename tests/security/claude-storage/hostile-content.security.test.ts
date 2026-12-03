@@ -11,7 +11,12 @@ import { UNRECOGNIZED_RESTRICTION_MARKER } from '../../../src/adapters/claude/st
 import { BoundedTranscriptReader } from '../../../src/adapters/claude/storage/transcript-reader';
 import { NodeFileSystem } from '../../../src/infrastructure/fs/node-file-system';
 import { createTempDir, type TempDir } from '../../support/fakes';
-import { TranscriptBuilder, testUuid, typicalSession, writeTranscript } from '../../fixtures/transcripts/builder';
+import {
+  TranscriptBuilder,
+  testUuid,
+  typicalSession,
+  writeTranscript,
+} from '../../fixtures/transcripts/builder';
 import { memoryLogger } from '../../fixtures/transcripts/support';
 
 const PROJECT = '-work-app';
@@ -111,12 +116,18 @@ describe('text values are data, length-limited', () => {
 
   it('never splits a surrogate pair when cutting', async () => {
     const title = '\u{1F600}'.repeat(300);
-    const metadata = await readText(new TranscriptBuilder({ sessionId: ID }).user('p').customTitle(title).text());
+    const metadata = await readText(
+      new TranscriptBuilder({ sessionId: ID }).user('p').customTitle(title).text(),
+    );
     expect(metadata.title).toBe('\u{1F600}'.repeat(200));
   });
 
   it('drops identifiers longer than 100 characters or with unexpected characters', async () => {
-    const builder = new TranscriptBuilder({ sessionId: ID, version: `2.1.${'9'.repeat(200)}`, entrypoint: 'cli; rm -rf /' })
+    const builder = new TranscriptBuilder({
+      sessionId: ID,
+      version: `2.1.${'9'.repeat(200)}`,
+      entrypoint: 'cli; rm -rf /',
+    })
       .user('p')
       .sessionOwner({ accountUuid: 'a'.repeat(101), organizationUuid: 'org\nInjected: header' });
     const metadata = await readText(builder.text());
@@ -136,7 +147,9 @@ describe('text values are data, length-limited', () => {
 
   it('keeps any odd restriction marker as a restriction (fail closed)', async () => {
     for (const restricted of [true, 1, { ldr: 1 }, ['ldr; drop'], ['x'.repeat(500)]]) {
-      const builder = new TranscriptBuilder({ sessionId: ID }).user('p').sessionOwner({ accountUuid: 'a', organizationUuid: 'o', restricted });
+      const builder = new TranscriptBuilder({ sessionId: ID })
+        .user('p')
+        .sessionOwner({ accountUuid: 'a', organizationUuid: 'o', restricted });
       const metadata = await readText(builder.text());
       expect(metadata.owner?.restricted).toEqual([UNRECOGNIZED_RESTRICTION_MARKER]);
     }
@@ -147,13 +160,19 @@ describe('nothing read from a transcript is logged', () => {
   it('logs counts and codes only', async () => {
     const secret = 'sk-ant-synthetic-not-a-real-token';
     const text = [
-      JSON.stringify({ type: 'user', message: { content: `my prompt ${secret}` }, cwd: '/Users/someone/secret-project' }),
+      JSON.stringify({
+        type: 'user',
+        message: { content: `my prompt ${secret}` },
+        cwd: '/Users/someone/secret-project',
+      }),
       JSON.stringify({ type: 'custom-title', customTitle: `title ${secret}` }),
       `garbage line with ${secret}`,
     ].join('\n');
     const file = await writeTranscript(configDir, PROJECT, { sessionId: ID, text: `${text}\n` });
     const { logger, sink } = memoryLogger();
-    await new BoundedTranscriptReader({ fs: new NodeFileSystem(), logger }).read(file, { previews: true });
+    await new BoundedTranscriptReader({ fs: new NodeFileSystem(), logger }).read(file, {
+      previews: true,
+    });
     const logged = sink.lines.map((entry) => entry.line).join('\n');
     expect(logged).not.toContain('synthetic-not-a-real-token');
     expect(logged).not.toContain('secret-project');

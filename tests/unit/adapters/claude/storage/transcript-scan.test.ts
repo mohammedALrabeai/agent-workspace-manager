@@ -15,7 +15,11 @@ import { TranscriptBuilder, testUuid } from '../../../../fixtures/transcripts/bu
 const ID = testUuid(1);
 
 function whole(builder: TranscriptBuilder | string): TranscriptWindow {
-  return { text: typeof builder === 'string' ? builder : builder.text(), atStart: true, atEnd: true };
+  return {
+    text: typeof builder === 'string' ? builder : builder.text(),
+    atStart: true,
+    atEnd: true,
+  };
 }
 
 function head(text: string): TranscriptWindow {
@@ -32,7 +36,15 @@ function metadataOf(window: TranscriptWindow, previews = true, sidecarTitle?: st
 
 describe('KNOWN_RECORD_TYPES', () => {
   it('contains the conversation and metadata record types', () => {
-    for (const type of ['user', 'assistant', 'custom-title', 'ai-title', 'last-prompt', 'session-owner', 'file-history-snapshot']) {
+    for (const type of [
+      'user',
+      'assistant',
+      'custom-title',
+      'ai-title',
+      'last-prompt',
+      'session-owner',
+      'file-history-snapshot',
+    ]) {
       expect(KNOWN_RECORD_TYPES.has(type)).toBe(true);
     }
     expect(KNOWN_RECORD_TYPES.has('made-up-type')).toBe(false);
@@ -42,8 +54,22 @@ describe('KNOWN_RECORD_TYPES', () => {
 describe('collectFacts', () => {
   it('records first and last values of repeated fields', () => {
     const records = [
-      { type: 'user', cwd: '/a', gitBranch: 'one', version: '2.1.300', entrypoint: 'cli', timestamp: '2026-11-30T10:00:00.000Z' },
-      { type: 'assistant', cwd: '/b', gitBranch: 'two', version: '2.1.334', entrypoint: 'claude-vscode', timestamp: '2026-11-30T11:00:00.000Z' },
+      {
+        type: 'user',
+        cwd: '/a',
+        gitBranch: 'one',
+        version: '2.1.300',
+        entrypoint: 'cli',
+        timestamp: '2026-11-30T10:00:00.000Z',
+      },
+      {
+        type: 'assistant',
+        cwd: '/b',
+        gitBranch: 'two',
+        version: '2.1.334',
+        entrypoint: 'claude-vscode',
+        timestamp: '2026-11-30T11:00:00.000Z',
+      },
     ];
     const facts = collectFacts(records, { firstPrompt: false, lastPrompt: false });
     expect(facts).toMatchObject({
@@ -76,8 +102,12 @@ describe('collectFacts', () => {
       { type: 'user', message: { content: 'hello there' } },
       { type: 'last-prompt', lastPrompt: 'latest' },
     ];
-    expect(collectFacts(records, { firstPrompt: false, lastPrompt: false })).not.toHaveProperty('firstPrompt');
-    expect(collectFacts(records, { firstPrompt: false, lastPrompt: false })).not.toHaveProperty('lastPrompt');
+    expect(collectFacts(records, { firstPrompt: false, lastPrompt: false })).not.toHaveProperty(
+      'firstPrompt',
+    );
+    expect(collectFacts(records, { firstPrompt: false, lastPrompt: false })).not.toHaveProperty(
+      'lastPrompt',
+    );
     expect(collectFacts(records, { firstPrompt: true, lastPrompt: true })).toMatchObject({
       firstPrompt: 'hello there',
       lastPrompt: 'latest',
@@ -96,7 +126,10 @@ describe('title resolution', () => {
   });
 
   it('falls back to the AI title', () => {
-    const builder = new TranscriptBuilder({ sessionId: ID }).user('p').aiTitle('First AI').aiTitle('Second AI');
+    const builder = new TranscriptBuilder({ sessionId: ID })
+      .user('p')
+      .aiTitle('First AI')
+      .aiTitle('Second AI');
     expect(metadataOf(whole(builder))).toMatchObject({ title: 'Second AI', titleSource: 'ai' });
   });
 
@@ -109,8 +142,15 @@ describe('title resolution', () => {
   });
 
   it('orders tail custom > sidecar > head custom > tail AI > head AI', () => {
-    const headText = new TranscriptBuilder({ sessionId: ID }).user('p').customTitle('Head custom').aiTitle('Head AI').text();
-    const tailWithCustom = new TranscriptBuilder({ sessionId: ID }).aiTitle('Tail AI').customTitle('Tail custom').text();
+    const headText = new TranscriptBuilder({ sessionId: ID })
+      .user('p')
+      .customTitle('Head custom')
+      .aiTitle('Head AI')
+      .text();
+    const tailWithCustom = new TranscriptBuilder({ sessionId: ID })
+      .aiTitle('Tail AI')
+      .customTitle('Tail custom')
+      .text();
     const tailWithAi = new TranscriptBuilder({ sessionId: ID }).aiTitle('Tail AI').text();
     const tailEmpty = new TranscriptBuilder({ sessionId: ID }).assistant('x').text();
     const headAiOnly = new TranscriptBuilder({ sessionId: ID }).user('p').aiTitle('Head AI').text();
@@ -159,7 +199,11 @@ describe('fields from head and tail windows', () => {
     .text();
 
   it('takes current values from the tail and creation values from the head', () => {
-    const metadata = toTranscriptMetadata(ID, scanTranscript(head(headText), tail(tailText), true), undefined);
+    const metadata = toTranscriptMetadata(
+      ID,
+      scanTranscript(head(headText), tail(tailText), true),
+      undefined,
+    );
     expect(metadata).toMatchObject({
       sessionId: ID,
       cwd: '/work/relocated',
@@ -179,8 +223,14 @@ describe('fields from head and tail windows', () => {
   });
 
   it('falls back to the first recorded cwd and branch of the head', () => {
-    const plainTail = new TranscriptBuilder({ sessionId: ID }).record({ type: 'ai-title', aiTitle: 'x' }).text();
-    const metadata = toTranscriptMetadata(ID, scanTranscript(head(headText), tail(plainTail), false), undefined);
+    const plainTail = new TranscriptBuilder({ sessionId: ID })
+      .record({ type: 'ai-title', aiTitle: 'x' })
+      .text();
+    const metadata = toTranscriptMetadata(
+      ID,
+      scanTranscript(head(headText), tail(plainTail), false),
+      undefined,
+    );
     expect(metadata.cwd).toBe('/work/original');
     expect(metadata.gitBranch).toBe('feature/start');
     expect(metadata.lastWriterVersion).toBeUndefined();
@@ -189,7 +239,11 @@ describe('fields from head and tail windows', () => {
 
   it('uses the tail entry point when the head has none', () => {
     const headWithout = '{"type":"summary","summary":"s"}\n';
-    const metadata = toTranscriptMetadata(ID, scanTranscript(head(headWithout), tail(tailText), false), undefined);
+    const metadata = toTranscriptMetadata(
+      ID,
+      scanTranscript(head(headWithout), tail(tailText), false),
+      undefined,
+    );
     expect(metadata.entrypoint).toBe('cli');
     expect(metadata.createdAt).toBeUndefined();
   });
@@ -200,12 +254,20 @@ describe('fields from head and tail windows', () => {
     const retagged = new TranscriptBuilder({ sessionId: ID }).user('p').tag('').tag('v2');
     expect(metadataOf(whole(retagged)).tag).toBe('v2');
     const headOnly = new TranscriptBuilder({ sessionId: ID }).user('p').tag('head-only').text();
-    const metadata = toTranscriptMetadata(ID, scanTranscript(head(headOnly), tail('{"type":"assistant"}\n'), false), undefined);
+    const metadata = toTranscriptMetadata(
+      ID,
+      scanTranscript(head(headOnly), tail('{"type":"assistant"}\n'), false),
+      undefined,
+    );
     expect(metadata).not.toHaveProperty('tag');
   });
 
   it('omits prompt previews when previews are disabled', () => {
-    const metadata = toTranscriptMetadata(ID, scanTranscript(head(headText), tail(tailText), false), undefined);
+    const metadata = toTranscriptMetadata(
+      ID,
+      scanTranscript(head(headText), tail(tailText), false),
+      undefined,
+    );
     expect(metadata).not.toHaveProperty('firstPrompt');
     expect(metadata).not.toHaveProperty('lastPrompt');
     expect(metadata.summary).toBe('Tail summary');
@@ -224,7 +286,10 @@ describe('first prompt', () => {
   });
 
   it('falls back to the first slash-command name when there is no typed prompt', () => {
-    const builder = new TranscriptBuilder({ sessionId: ID }).command('/init').command('/review').commandOutput('done');
+    const builder = new TranscriptBuilder({ sessionId: ID })
+      .command('/init')
+      .command('/review')
+      .commandOutput('done');
     expect(metadataOf(whole(builder)).firstPrompt).toBe('/init');
   });
 
@@ -241,7 +306,11 @@ describe('first prompt', () => {
   it('comes from the head window only', () => {
     const headText = new TranscriptBuilder({ sessionId: ID }).assistant('no prompt in head').text();
     const tailText = new TranscriptBuilder({ sessionId: ID }).user('tail prompt').text();
-    const metadata = toTranscriptMetadata(ID, scanTranscript(head(headText), tail(tailText), true), undefined);
+    const metadata = toTranscriptMetadata(
+      ID,
+      scanTranscript(head(headText), tail(tailText), true),
+      undefined,
+    );
     expect(metadata.firstPrompt).toBeUndefined();
   });
 });
@@ -250,8 +319,14 @@ describe('owner and restriction markers', () => {
   it('uses the last session-owner record', () => {
     const builder = new TranscriptBuilder({ sessionId: ID })
       .user('p')
-      .sessionOwner({ accountUuid: testUuid(1, '11111111'), organizationUuid: testUuid(1, '22222222') })
-      .sessionOwner({ accountUuid: testUuid(2, '11111111'), organizationUuid: testUuid(2, '22222222') });
+      .sessionOwner({
+        accountUuid: testUuid(1, '11111111'),
+        organizationUuid: testUuid(1, '22222222'),
+      })
+      .sessionOwner({
+        accountUuid: testUuid(2, '11111111'),
+        organizationUuid: testUuid(2, '22222222'),
+      });
     expect(metadataOf(whole(builder)).owner).toEqual({
       accountUuid: testUuid(2, '11111111'),
       organizationUuid: testUuid(2, '22222222'),
@@ -267,8 +342,16 @@ describe('owner and restriction markers', () => {
     const tailText = new TranscriptBuilder({ sessionId: ID })
       .sessionOwner({ accountUuid: 'b', organizationUuid: 'o2' })
       .text();
-    const metadata = toTranscriptMetadata(ID, scanTranscript(head(headText), tail(tailText), false), undefined);
-    expect(metadata.owner).toEqual({ accountUuid: 'b', organizationUuid: 'o2', restricted: ['ldr'] });
+    const metadata = toTranscriptMetadata(
+      ID,
+      scanTranscript(head(headText), tail(tailText), false),
+      undefined,
+    );
+    expect(metadata.owner).toEqual({
+      accountUuid: 'b',
+      organizationUuid: 'o2',
+      restricted: ['ldr'],
+    });
   });
 
   it('uses the head owner when the tail has none, and omits invalid identifiers', () => {
@@ -277,7 +360,11 @@ describe('owner and restriction markers', () => {
       .sessionOwner({ accountUuid: 'has space', organizationUuid: 42 })
       .text();
     const tailText = new TranscriptBuilder({ sessionId: ID }).assistant('x').text();
-    const metadata = toTranscriptMetadata(ID, scanTranscript(head(headText), tail(tailText), false), undefined);
+    const metadata = toTranscriptMetadata(
+      ID,
+      scanTranscript(head(headText), tail(tailText), false),
+      undefined,
+    );
     expect(metadata.owner).toEqual({ restricted: [] });
   });
 
@@ -293,22 +380,34 @@ describe('owner and restriction markers', () => {
   });
 
   it('has no owner for sessions written before session-owner records existed (2.1.221)', () => {
-    const builder = new TranscriptBuilder({ sessionId: ID, version: '2.1.221' }).user('p').assistant('a');
+    const builder = new TranscriptBuilder({ sessionId: ID, version: '2.1.221' })
+      .user('p')
+      .assistant('a');
     expect(metadataOf(whole(builder))).not.toHaveProperty('owner');
   });
 });
 
 describe('sidechain detection', () => {
   it('uses isSidechain of the first parsed record', () => {
-    const sidechain = new TranscriptBuilder({ sessionId: ID, isSidechain: true }).user('task').assistant('done');
+    const sidechain = new TranscriptBuilder({ sessionId: ID, isSidechain: true })
+      .user('task')
+      .assistant('done');
     expect(metadataOf(whole(sidechain)).isSidechain).toBe(true);
-    const main = new TranscriptBuilder({ sessionId: ID }).user('p').record({ type: 'user', isSidechain: true });
+    const main = new TranscriptBuilder({ sessionId: ID })
+      .user('p')
+      .record({ type: 'user', isSidechain: true });
     expect(metadataOf(whole(main)).isSidechain).toBe(false);
   });
 
   it('falls back to the first tail record when the head holds no complete record', () => {
-    const tailText = new TranscriptBuilder({ sessionId: ID, isSidechain: true }).assistant('x').text();
-    const scan = scanTranscript({ text: '{"cut', atStart: true, atEnd: false }, tail(tailText), false);
+    const tailText = new TranscriptBuilder({ sessionId: ID, isSidechain: true })
+      .assistant('x')
+      .text();
+    const scan = scanTranscript(
+      { text: '{"cut', atStart: true, atEnd: false },
+      tail(tailText),
+      false,
+    );
     expect(scan.isSidechain).toBe(true);
   });
 
@@ -321,14 +420,34 @@ describe('health', () => {
   it.each([
     ['an empty file', '', 'empty'],
     ['a whitespace-only file', '\n \n\t\n', 'empty'],
-    ['checkpoint records only', '{"type":"file-history-snapshot","messageId":"m","snapshot":{}}\n', 'empty'],
-    ['metadata records only', '{"type":"ai-title","aiTitle":"t"}\n{"type":"custom-title","customTitle":"c"}\n', 'empty'],
+    [
+      'checkpoint records only',
+      '{"type":"file-history-snapshot","messageId":"m","snapshot":{}}\n',
+      'empty',
+    ],
+    [
+      'metadata records only',
+      '{"type":"ai-title","aiTitle":"t"}\n{"type":"custom-title","customTitle":"c"}\n',
+      'empty',
+    ],
     ['only invalid lines', 'garbage\n{not json\n', 'corrupted'],
     ['an invalid first line', '{broken\n{"type":"user","message":{"content":"p"}}\n', 'corrupted'],
-    ['unknown record types only', '{"type":"from-the-future"}\n{"kind":"no-type"}\n', 'unsupported-format'],
-    ['a conversation', '{"type":"user","message":{"content":"p"}}\n{"type":"assistant","message":{"content":[]}}\n', 'ok'],
+    [
+      'unknown record types only',
+      '{"type":"from-the-future"}\n{"kind":"no-type"}\n',
+      'unsupported-format',
+    ],
+    [
+      'a conversation',
+      '{"type":"user","message":{"content":"p"}}\n{"type":"assistant","message":{"content":[]}}\n',
+      'ok',
+    ],
     ['an assistant record only', '{"type":"assistant","message":{"content":[]}}\n', 'ok'],
-    ['a torn last line after a conversation', '{"type":"user","message":{"content":"p"}}\n{"type":"assis', 'ok'],
+    [
+      'a torn last line after a conversation',
+      '{"type":"user","message":{"content":"p"}}\n{"type":"assis',
+      'ok',
+    ],
   ])('%s -> %s', (_label, text, health) => {
     expect(scanTranscript(whole(text), undefined, false).health).toBe(health);
   });

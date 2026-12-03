@@ -73,12 +73,18 @@ export function uniqueSlug(base: string, taken: ReadonlySet<string>): string {
  * and relative paths. Returns the NFC form (Claude Code NFC-normalizes CLAUDE_CONFIG_DIR itself), otherwise
  * unchanged: no realpath, no trailing-separator removal (ADR-0009 exact strings).
  */
-export function validateAbsolutePath(input: string, platform: NodeJS.Platform = process.platform): string {
+export function validateAbsolutePath(
+  input: string,
+  platform: NodeJS.Platform = process.platform,
+): string {
   if (typeof input !== 'string' || input.length === 0) throw invalid('path', 'empty');
   if (input.includes('\0')) throw invalid('path', 'nul-byte');
   if (input.startsWith('~')) throw invalid('path', 'tilde');
   const value = input.normalize('NFC');
-  const isAbsolute = platform === 'win32' ? win32.isAbsolute(value) && /^([a-zA-Z]:[\\/]|\\\\)/.test(value) : posix.isAbsolute(value);
+  const isAbsolute =
+    platform === 'win32'
+      ? win32.isAbsolute(value) && /^([a-zA-Z]:[\\/]|\\\\)/.test(value)
+      : posix.isAbsolute(value);
   if (!isAbsolute) throw invalid('path', 'relative');
   return value;
 }

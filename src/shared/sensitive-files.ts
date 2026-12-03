@@ -12,7 +12,13 @@ export const NEVER_TOUCH_FILE_NAMES: readonly string[] = [
 ];
 
 /** Name fragments that mark a file as credential material wherever it appears. */
-export const NEVER_TOUCH_NAME_FRAGMENTS: readonly string[] = ['credential', 'oauth', 'token', 'keychain', 'secret'];
+export const NEVER_TOUCH_NAME_FRAGMENTS: readonly string[] = [
+  'credential',
+  'oauth',
+  'token',
+  'keychain',
+  'secret',
+];
 
 /** Per-account configuration that must not be shared together with conversation history. */
 export const NEVER_SHARE_TOP_LEVEL: readonly string[] = [

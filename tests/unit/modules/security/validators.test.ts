@@ -43,10 +43,18 @@ describe('validateLabel', () => {
 
 describe('validateSessionId', () => {
   it('accepts UUIDs and lower-cases them', () => {
-    expect(validateSessionId('0F8FAD5B-D9CB-469F-A165-70867728950E')).toBe('0f8fad5b-d9cb-469f-a165-70867728950e');
+    expect(validateSessionId('0F8FAD5B-D9CB-469F-A165-70867728950E')).toBe(
+      '0f8fad5b-d9cb-469f-a165-70867728950e',
+    );
   });
   it('rejects path tricks and non-UUIDs', () => {
-    for (const bad of ['../etc/passwd', '', 'abc', '0f8fad5b-d9cb-469f-a165-70867728950e/..', '0f8fad5b-d9cb-469f-a165-70867728950e.jsonl']) {
+    for (const bad of [
+      '../etc/passwd',
+      '',
+      'abc',
+      '0f8fad5b-d9cb-469f-a165-70867728950e/..',
+      '0f8fad5b-d9cb-469f-a165-70867728950e.jsonl',
+    ]) {
       expect(reason(() => validateSessionId(bad))).toBe('not-a-uuid');
     }
   });
@@ -71,9 +79,13 @@ describe('slugify / uniqueSlug', () => {
 
 describe('validateAbsolutePath', () => {
   it('accepts absolute POSIX and Windows paths unchanged (except NFC)', () => {
-    expect(validateAbsolutePath('/Users/me/.claude-clients/a', 'darwin')).toBe('/Users/me/.claude-clients/a');
+    expect(validateAbsolutePath('/Users/me/.claude-clients/a', 'darwin')).toBe(
+      '/Users/me/.claude-clients/a',
+    );
     expect(validateAbsolutePath('/a/b/', 'linux')).toBe('/a/b/');
-    expect(validateAbsolutePath('C:\\Users\\Me\\.claude-clients\\a', 'win32')).toBe('C:\\Users\\Me\\.claude-clients\\a');
+    expect(validateAbsolutePath('C:\\Users\\Me\\.claude-clients\\a', 'win32')).toBe(
+      'C:\\Users\\Me\\.claude-clients\\a',
+    );
     expect(validateAbsolutePath('\\\\server\\share\\x', 'win32')).toBe('\\\\server\\share\\x');
   });
   it('rejects empty, NUL, tilde and relative values', () => {

@@ -19,7 +19,12 @@ import {
   restrictionMarkers,
   userPrompt,
 } from './transcript-fields';
-import { parseWindow, type ParsedWindow, type TranscriptRecord, type TranscriptWindow } from './transcript-lines';
+import {
+  parseWindow,
+  type ParsedWindow,
+  type TranscriptRecord,
+  type TranscriptWindow,
+} from './transcript-lines';
 
 /** Record types known from Claude Code 2.1.221–2.1.334 (record-type merge table and local observation). */
 export const KNOWN_RECORD_TYPES: ReadonlySet<string> = new Set([
@@ -144,7 +149,11 @@ class FactsCollector {
   /** Fields carried by many record types (messages, attachments, system records, ...). */
   private observeCommonFields(record: TranscriptRecord): void {
     this.first('firstCwd', absolutePath(ownValue(record, 'cwd')));
-    this.firstAndLast('firstGitBranch', 'lastGitBranch', boundedText(ownValue(record, 'gitBranch')));
+    this.firstAndLast(
+      'firstGitBranch',
+      'lastGitBranch',
+      boundedText(ownValue(record, 'gitBranch')),
+    );
     this.first('firstTimestamp', isoTimestamp(ownValue(record, 'timestamp')));
     this.firstAndLast('firstVersion', 'lastVersion', identifier(ownValue(record, 'version')));
     this.firstAndLast(
@@ -217,7 +226,11 @@ class FactsCollector {
     else this.facts[key] = value;
   }
 
-  private firstAndLast(firstKey: TextFactKey, lastKey: TextFactKey, value: string | undefined): void {
+  private firstAndLast(
+    firstKey: TextFactKey,
+    lastKey: TextFactKey,
+    value: string | undefined,
+  ): void {
     this.first(firstKey, value);
     this.last(lastKey, value);
   }
@@ -258,7 +271,11 @@ export function scanTranscript(
     tail: tailFacts,
     isSidechain: headFacts.firstRecordIsSidechain ?? tailFacts.firstRecordIsSidechain ?? false,
     hasConversation,
-    health: healthOf(windows, hasConversation, headFacts.knownRecordCount + tailFacts.knownRecordCount),
+    health: healthOf(
+      windows,
+      hasConversation,
+      headFacts.knownRecordCount + tailFacts.knownRecordCount,
+    ),
     invalidLines: windows.reduce((sum, window) => sum + window.invalidCount, 0),
   };
 }
