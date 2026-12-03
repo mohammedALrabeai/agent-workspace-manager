@@ -909,6 +909,7 @@
     "build:e2e": "node scripts/build.mjs --e2e",
     "watch": "node scripts/build.mjs --watch",
     "typecheck": "tsc -p tsconfig.json --noEmit",
+    "typecheck:watch": "tsc -p tsconfig.json --noEmit --watch --preserveWatchOutput",
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",

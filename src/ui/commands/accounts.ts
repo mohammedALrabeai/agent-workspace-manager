@@ -37,12 +37,8 @@ import {
 import { confirmModal } from './dialogs';
 import { accountDetailsMarkdown, openMarkdownDocument } from './documents';
 import { plain } from './format';
-import { ACCOUNT_CHANGE } from './guards';
 import { accountFromArgOrPick, pickAccount, pickColor, pickValue, type ValueItem } from './pickers';
 import { openAccountShell } from './switching';
-
-/** Quarantine folder inside the extension's data root (recovery module layout). */
-const QUARANTINE_FOLDER = 'quarantine';
 
 // ------------------------------------------------------------------------------------------------
 // Labels and identity consent
@@ -338,7 +334,7 @@ async function discoverAccounts(ctx: CommandContext): Promise<void> {
   );
   if (choice === undefined) return;
   if (choice.value.alreadyManaged) return notifyInfo(m.folderAlreadyManaged());
-  ctx.services.trust.assert(ACCOUNT_CHANGE);
+  ctx.services.trust.assert('manage-accounts');
   await importFrom(ctx, choice.value.configDir, undefined);
 }
 
@@ -447,14 +443,15 @@ async function archiveAccountFolder(ctx: CommandContext, arg: unknown): Promise<
     return notifyWarning(m.archiveNotManaged(label));
   if (!view.directoryExists) return notifyWarning(m.folderMissing(label));
   const folder = plain(displayPath(ctx, configDir.path));
-  const quarantineRoot = join(ctx.services.dataRoot, QUARANTINE_FOLDER, STEP_QUARANTINE_LABEL);
+  // The fs.quarantine step moves the folder to <quarantine>/<STEP_QUARANTINE_LABEL>/<name>.
+  const archiveFolder = join(ctx.services.quarantineRoot, STEP_QUARANTINE_LABEL);
   const choice = await vscode.window.showWarningMessage(
     m.archiveConfirm(label),
     {
       modal: true,
       detail: [
         m.archiveStepSignOut(),
-        m.archiveStepMove(folder, plain(displayPath(ctx, quarantineRoot))),
+        m.archiveStepMove(folder, plain(displayPath(ctx, archiveFolder))),
         m.archiveCloseTerminals(),
       ].join('\n\n'),
     },
@@ -466,14 +463,14 @@ async function archiveAccountFolder(ctx: CommandContext, arg: unknown): Promise<
     return notifyInfo(m.archiveSignOutHint(plain(terminalName)));
   }
   if (choice !== m.archiveButton()) return;
-  await removeAndArchive(ctx, view, configDir.path, quarantineRoot);
+  await removeAndArchive(ctx, view, configDir.path, archiveFolder);
 }
 
 async function removeAndArchive(
   ctx: CommandContext,
   view: AccountView,
   path: string,
-  quarantineRoot: string,
+  archiveFolder: string,
 ): Promise<void> {
   const label = plain(view.record.label);
   const name = archiveName(ctx, view.record.id);
@@ -501,10 +498,13 @@ async function removeAndArchive(
       m.archiveFailed(label, plain(displayPath(ctx, path))),
       commandAction(common.showLogs(), COMMANDS.showLogs),
     );
+  } finally {
+    // A journal the transaction could not finish is offered for recovery (badge, Settings & Tools).
+    ctx.views.refreshTools();
   }
   return notifyInfo(m.archived(label), {
     title: m.revealArchived(),
-    run: () => revealInOS(join(quarantineRoot, name)),
+    run: () => revealInOS(join(archiveFolder, name)),
   });
 }
 

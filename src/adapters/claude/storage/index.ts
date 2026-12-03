@@ -26,6 +26,7 @@ export {
   projectDirNameCandidates,
 } from './project-dir-name';
 export {
+  MAX_HYBRID_ORGANIZATIONS,
   MAX_IDENTIFIER_LENGTH,
   MAX_PATH_LENGTH,
   MAX_RESTRICTION_MARKERS,

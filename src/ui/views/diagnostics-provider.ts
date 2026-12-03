@@ -1,9 +1,10 @@
 /**
  * Diagnostics view (UX_GUIDELINES.md §2): the last report set through ViewsApi.setDiagnosticsReport,
  * grouped by category (worst severity as the category icon) with one item per check. Titles and
- * details come from describeCheck (shared with the report exporter). A failing check with a recovery
- * action runs the matching command when selected. Until a report exists the view is empty, so the
- * manifest's viewsWelcome ("Run Diagnostics") is shown.
+ * details come from describeCheck (shared with the report exporter); titles of per-item results name the
+ * item (an account label, a file, a folder), so they are shown as plain text. A failing check with a
+ * recovery action runs the matching command when selected. Until a report exists the view is empty, so
+ * the manifest's viewsWelcome ("Run Diagnostics") is shown.
  */
 import * as vscode from 'vscode';
 
@@ -18,7 +19,7 @@ import { isUuid } from '../../shared/clock';
 import { COMMANDS, CONTEXT_VALUES, contextValue } from '../../shared/ids';
 import type { AppServices } from '../app-services';
 import * as msg from '../messages/views';
-import { TooltipBuilder } from './format';
+import { TooltipBuilder, plainText } from './format';
 import type {
   AccountNode,
   DiagnosticCategoryNode,
@@ -197,7 +198,12 @@ export class DiagnosticsProvider extends TreeProvider<DiagnosticsNode> {
   }
 
   private checkItem(check: DiagnosticCheck): vscode.TreeItem {
-    const { title, detail } = msg.describeCheck(check);
+    const description = msg.describeCheck(check);
+    const title = plainText(description.title);
+    const detail =
+      description.detail === undefined
+        ? undefined
+        : plainText(description.detail, Number.MAX_SAFE_INTEGER);
     const severity = msg.severityText(check.severity);
     const command = recoveryCommand(check);
     const item = new vscode.TreeItem(title, vscode.TreeItemCollapsibleState.None);

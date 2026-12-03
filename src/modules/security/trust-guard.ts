@@ -11,7 +11,11 @@ export type GuardedOperation =
   | 'share-history'
   | 'apply-panel-account'
   | 'restore-backup'
-  | 'assign-workspace';
+  | 'assign-workspace'
+  /** Adding, importing, editing, removing or archiving accounts in the registry. */
+  | 'manage-accounts'
+  /** Creating manual backups and changing backup retention. */
+  | 'manage-backups';
 
 /**
  * Workspace Trust gate (spec §21). Read-only browsing stays available in untrusted windows; anything

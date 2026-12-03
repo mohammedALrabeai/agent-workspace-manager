@@ -2,7 +2,6 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import type * as vscode from 'vscode';
 
 import { AwmError } from '../../../../src/core/errors';
-import type { SessionSummary } from '../../../../src/domain/session';
 import type { AccountView } from '../../../../src/modules/accounts/types';
 import { TimeFormatter } from '../../../../src/ui/views/format';
 import type {
@@ -13,8 +12,10 @@ import type {
 } from '../../../../src/ui/views/nodes';
 import { SessionFilterStore } from '../../../../src/ui/views/session-filter';
 import {
+  ORGANIZATION_SUFFIX_LENGTH,
   SessionsProvider,
   isRestricted,
+  organizationSuffix,
   sessionFlags,
   sessionIconId,
   sessionLabel,
@@ -40,6 +41,10 @@ import {
 } from './support/ui-services';
 
 type SessionsNode = SessionGroupNode | SessionNode | MessageNode;
+
+/** Organization and owner ids as Claude Code records them (UUIDs). */
+const ORG_B = '9f0c1e7a-3b52-4d6e-8a1f-00000000a1b2';
+const OWNER = '5e2d7c11-0b4a-4f3e-9c2d-000000000001';
 
 let harness: UiHarness;
 let filter: SessionFilterStore;
@@ -300,18 +305,23 @@ describe('SessionsProvider sessions', () => {
     expect(tooltip).not.toContain('Restricted');
   });
 
-  it('marks restricted sessions with a lock and names their organization', async () => {
+  it('marks restricted sessions with a lock and shows organizations only as short labels', async () => {
     harness.windowAccount.current = windowState({ phase: 'active', selectedAccountId: ACCOUNT_B });
+    harness.accounts.views[1] = accountView(accountRecord(ACCOUNT_B, 'Client B'), {
+      identity: { orgId: ORG_B, orgName: 'Org B' },
+    });
     harness.sessions.results.set(
       ACCOUNT_B,
       listResult(ACCOUNT_B, [
         withOwner(sessionSummary(SESSION_1, { title: 'Secret' }), {
+          accountUuid: OWNER,
           restricted: ['ldr'],
-          organizationUuid: 'org-b',
+          organizationUuid: ORG_B,
         }),
         withOwner(sessionSummary(SESSION_2, { title: 'Other org' }), {
           restricted: [],
-          organizationUuid: ' org-x ',
+          organizationUuid: 'Org-X-77',
+          hybridOrganizationUuids: [ORG_B],
         }),
       ]),
     );
@@ -319,13 +329,21 @@ describe('SessionsProvider sessions', () => {
     const [restricted, other] = children.map(item);
     expect((restricted?.iconPath as vscode.ThemeIcon).id).toBe('lock');
     expect(restricted?.contextValue).toBe('awm.session;restricted');
-    expect(markdown(restricted!)).toContain('Organization\\: Org B');
+    expect(markdown(restricted!)).toContain('Recorded under organization …a1b2');
     expect(markdown(restricted!)).toContain('Restricted by its organization');
     expect(restricted?.accessibilityInformation?.label).toContain(
       'Restricted by its organization.',
     );
     expect(other?.contextValue).toBe('awm.session');
-    expect(markdown(other!)).toContain('Organization\\: org\\-x');
+    expect(markdown(other!)).toContain('Recorded under organization …gx77');
+    for (const entry of [restricted!, other!]) {
+      const text = markdown(entry);
+      // Never the organization name of an account, the full id or the account id of the owner.
+      expect(text).not.toContain('Org B');
+      expect(text).not.toContain('Org\\-X');
+      expect(text).not.toContain('9f0c1e7a');
+      expect(text).not.toContain('5e2d');
+    }
   });
 
   it('counts the listed sessions when the history map has no entry and omits unknown facts', async () => {
@@ -335,9 +353,12 @@ describe('SessionsProvider sessions', () => {
         ACCOUNT_A,
         [
           withOwner(sessionSummary(SESSION_1, { cwd: undefined, title: 'No cwd' }), {
-            organizationUuid: 42,
+            restricted: [],
           }),
-          withOwner(sessionSummary(SESSION_2, { title: 'Blank org' }), { organizationUuid: '  ' }),
+          withOwner(sessionSummary(SESSION_2, { title: 'Blank org' }), {
+            organizationUuid: '--',
+            restricted: [],
+          }),
         ],
         { countsByAccount: {} },
       ),
@@ -346,8 +367,12 @@ describe('SessionsProvider sessions', () => {
     expect(item(group).description).toBe('2 sessions');
     const [noCwd, blankOrg] = children.map(item);
     expect(markdown(noCwd!)).not.toContain('Folder');
-    expect(markdown(noCwd!)).not.toContain('Organization');
-    expect(markdown(blankOrg!)).not.toContain('Organization');
+    expect(markdown(noCwd!)).not.toContain('organization');
+    expect(markdown(blankOrg!)).not.toContain('organization');
+    expect(children.map((node) => item(node).contextValue)).toEqual([
+      'awm.session',
+      'awm.session',
+    ]);
   });
 
   it('flags unhealthy sessions in text, icon and menus', async () => {
@@ -465,14 +490,34 @@ describe('SessionsProvider sessions', () => {
 });
 
 describe('session helpers', () => {
-  it('reads restriction markers defensively (fail closed on unknown shapes)', () => {
+  it('treats a session as restricted only with restriction markers in its owner facts', () => {
     const summary = sessionSummary(SESSION_1);
     expect(isRestricted(summary)).toBe(false);
-    expect(isRestricted(withOwner(summary, {}))).toBe(false);
-    expect(isRestricted({ ...summary, owner: null } as unknown as SessionSummary)).toBe(false);
-    expect(isRestricted(withOwner(summary, { restricted: 'ldr' }))).toBe(false);
     expect(isRestricted(withOwner(summary, { restricted: [] }))).toBe(false);
-    expect(isRestricted(withOwner(summary, { restricted: [{ odd: true }] }))).toBe(true);
+    expect(
+      isRestricted(withOwner(summary, { restricted: [], hybridOrganizationUuids: [ORG_B] })),
+    ).toBe(false);
+    expect(isRestricted(withOwner(summary, { restricted: ['ldr'] }))).toBe(true);
+    expect(isRestricted(withOwner(summary, { restricted: ['unrecognized'] }))).toBe(true);
+  });
+
+  it('shortens the recorded organization id to its last letters and digits', () => {
+    const summary = sessionSummary(SESSION_1);
+    expect(organizationSuffix(summary)).toBeUndefined();
+    expect(organizationSuffix(withOwner(summary, { restricted: [] }))).toBeUndefined();
+    expect(
+      organizationSuffix(withOwner(summary, { restricted: [], organizationUuid: ORG_B })),
+    ).toBe('a1b2');
+    expect(
+      organizationSuffix(withOwner(summary, { restricted: [], organizationUuid: 'AB-C-D9' })),
+    ).toBe('bcd9');
+    expect(
+      organizationSuffix(withOwner(summary, { restricted: [], organizationUuid: 'x1' })),
+    ).toBe('x1');
+    expect(
+      organizationSuffix(withOwner(summary, { restricted: [], organizationUuid: '-.-' })),
+    ).toBeUndefined();
+    expect(ORGANIZATION_SUFFIX_LENGTH).toBe(4);
   });
 
   it('derives flags, icons and labels', () => {

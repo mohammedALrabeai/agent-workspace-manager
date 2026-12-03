@@ -54,6 +54,7 @@ describe('storage index', () => {
       id: storage.MAX_IDENTIFIER_LENGTH,
       path: storage.MAX_PATH_LENGTH,
       markers: storage.MAX_RESTRICTION_MARKERS,
+      hybridOrganizations: storage.MAX_HYBRID_ORGANIZATIONS,
     }).toEqual({
       prefix: 200,
       window: 64 * 1024,
@@ -65,6 +66,7 @@ describe('storage index', () => {
       id: 100,
       path: 4096,
       markers: 16,
+      hybridOrganizations: 16,
     });
     expect(storage.UNRECOGNIZED_RESTRICTION_MARKER).toBe('unrecognized');
     expect(storage.KNOWN_RECORD_TYPES.has('session-owner')).toBe(true);

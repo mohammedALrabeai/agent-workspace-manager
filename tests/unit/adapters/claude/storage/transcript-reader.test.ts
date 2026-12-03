@@ -167,6 +167,37 @@ describe('large transcripts (head and tail windows)', () => {
     });
   });
 
+  it('unites the hybrid organizations of the head and tail windows, never the padding between them', async () => {
+    const headOrg = testUuid(1, '33333333');
+    const middleOrg = testUuid(2, '33333333');
+    const tailOrg = testUuid(3, '33333333');
+    const builder = new TranscriptBuilder({ sessionId: ID })
+      .user('First synthetic prompt')
+      .hybridOrganization({ organizationUuid: headOrg })
+      .padTo(3 * WINDOW, 200)
+      .hybridOrganization({ organizationUuid: middleOrg })
+      .padTo(6 * WINDOW, 200)
+      .hybridOrganization({ organizationUuid: tailOrg, accountUuid: testUuid(4, '11111111') })
+      .hybridOrganization({ organizationUuid: headOrg })
+      .sessionOwner({ accountUuid: testUuid(4, '11111111'), organizationUuid: tailOrg });
+    const file = await writeTranscript(configDir, PROJECT, builder);
+    const metadata = await newReader().read(file, { previews: false, windowBytes: WINDOW });
+    expect(metadata.hybridOrganizationUuids).toEqual([headOrg, tailOrg]);
+    expect(metadata.owner).toEqual({
+      accountUuid: testUuid(4, '11111111'),
+      organizationUuid: tailOrg,
+      restricted: [],
+    });
+    const small = await writeTranscript(
+      configDir,
+      PROJECT,
+      typicalSession(testUuid(2)).hybridOrganization({ organizationUuid: middleOrg }),
+    );
+    expect((await newReader().read(small, { previews: false })).hybridOrganizationUuids).toEqual([
+      middleOrg,
+    ]);
+  });
+
   it('uses the default 64 KiB window', async () => {
     const file = await writeTranscript(
       configDir,

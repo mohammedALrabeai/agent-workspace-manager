@@ -20,7 +20,10 @@
  *    sorted newest first and capped per account (`sessions.maxPerAccount`); the history map counts every
  *    match per account before the cap;
  *  - one session id found in several locations is flagged on each copy (`duplicateOf` = the other
- *    transcript paths): Claude Code reports a duplicated id as "not found" when resuming by id.
+ *    transcript paths): Claude Code reports a duplicated id as "not found" when resuming by id;
+ *  - ownership recorded in the transcript (`session-owner` identity and restriction markers, organizations
+ *    of `hybrid-organization` records) is passed on as `owner`: identifiers only, never e-mails. The UI
+ *    never offers a restricted session to another account.
  * Prompt previews (first prompt, last prompt) are used only while `sessions.showPreviews` is on. Nothing
  * read from a transcript is logged; log entries carry counts and error codes only. Transcript metadata is
  * cached by the reader per file identity; this catalog caches resolved paths until invalidate().
@@ -35,7 +38,7 @@ import type {
 import type { PathService } from '../../adapters/platforms/types';
 import { toAwmError } from '../../core/errors';
 import type { Logger } from '../../core/logger';
-import type { SessionHealth, SessionSummary } from '../../domain/session';
+import type { SessionHealth, SessionOwnerInfo, SessionSummary } from '../../domain/session';
 import type { DirEntry, FileStat, FileSystem } from '../../infrastructure/fs/types';
 import type { Clock } from '../../shared/clock';
 import type { AccountService, AccountView } from '../accounts/types';
@@ -121,6 +124,22 @@ function kindOf(stat: FileStat | undefined): EntryKind {
 
 function optional<K extends string, V>(key: K, value: V | undefined): { [P in K]?: V } {
   return (value === undefined ? {} : { [key]: value }) as { [P in K]?: V };
+}
+
+/**
+ * Ownership facts of a transcript: the `session-owner` identity and restriction markers plus the
+ * organizations of `hybrid-organization` records; undefined when the transcript records neither (sessions
+ * written before Claude Code 2.1.332).
+ */
+function ownerInfo(meta: TranscriptMetadata): SessionOwnerInfo | undefined {
+  const hybrid = meta.hybridOrganizationUuids ?? [];
+  if (meta.owner === undefined && hybrid.length === 0) return undefined;
+  return {
+    ...optional('accountUuid', meta.owner?.accountUuid),
+    ...optional('organizationUuid', meta.owner?.organizationUuid),
+    restricted: [...(meta.owner?.restricted ?? [])],
+    ...(hybrid.length === 0 ? {} : { hybridOrganizationUuids: [...hybrid] }),
+  };
 }
 
 /** Real conversations; damaged files without readable messages only when asked for. */
@@ -460,6 +479,7 @@ export class FileSessionCatalog implements SessionCatalog {
       modifiedAt: isoTime(stat.mtimeMs),
       sizeBytes: stat.sizeBytes,
       health: meta.health,
+      ...optional('owner', ownerInfo(meta)),
     };
   }
 

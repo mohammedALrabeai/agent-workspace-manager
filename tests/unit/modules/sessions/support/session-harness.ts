@@ -348,7 +348,7 @@ export class SessionHarness {
     this.history.allow(await this.folderKey(folder), ...accounts.map((account) => account.id));
   }
 
-  /** A typical synthetic session of `cwd` (prompt, reply, AI title, last prompt, owner in ORG_A). */
+  /** A typical synthetic session of `cwd` (prompt, reply, AI title, last prompt, owner record). */
   typical(n: number, cwd: string, defaults: { gitBranch?: string } = {}): TranscriptBuilder {
     return typicalSession(testUuid(n), { cwd, ...defaults });
   }

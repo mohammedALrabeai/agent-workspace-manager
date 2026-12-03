@@ -2,8 +2,9 @@
  * Backup and recovery commands (FR-BAK-*). Manual backups hold the registry file and the User value of
  * claudeCode.environmentVariables. Restoring shows what a backup contains, lets the user deselect items,
  * asks for confirmation, restores files (differing current files go to the quarantine first) and applies
- * only allow-listed settings entries, explicitly to the User settings. Interrupted operations are rolled
- * back or marked resolved only on request.
+ * only allow-listed settings entries, explicitly to the User settings (through the SettingsPort, with the
+ * 'global' target). Interrupted operations are rolled back or marked resolved only on request; the views
+ * recount them afterwards, whatever the outcome.
  */
 import { join } from 'node:path';
 import * as vscode from 'vscode';
@@ -14,8 +15,9 @@ import type {
   TransactionJournal,
 } from '../../domain/transactions';
 import { REGISTRY_FILE_NAME } from '../../infrastructure/storage/registry-store';
-import type { BackupSummary } from '../../modules/backup/types';
+import type { BackupSummary, RestoreReport } from '../../modules/backup/types';
 import { isSafeDisplayText } from '../../modules/security/validators';
+import { settingsSnapshotEntry } from '../../modules/switching/settings-transaction';
 import { COMMANDS, OFFICIAL_SETTINGS } from '../../shared/ids';
 import {
   backupMessages as m,
@@ -98,21 +100,14 @@ async function createBackup(ctx: CommandContext): Promise<void> {
   if (problem !== undefined) return notifyWarning(problem);
   const description = value.trim().replace(/\s+/g, ' ') || m.defaultDescription();
   const settingKey = OFFICIAL_SETTINGS.environmentVariables;
-  const dot = settingKey.indexOf('.');
+  const userValue = ctx.services.settingsPort.inspect<unknown>(settingKey).globalValue;
   const manifest = await withNotificationProgress(m.creating(), () =>
     ctx.services.backup.create({
       kind: 'manual',
       operation: 'manual',
       description,
       paths: [join(ctx.services.dataRoot, REGISTRY_FILE_NAME)],
-      settings: [
-        {
-          section: settingKey.slice(0, dot),
-          key: settingKey.slice(dot + 1),
-          scope: 'global',
-          value: ctx.settings.globalValue(settingKey),
-        },
-      ],
+      settings: [settingsSnapshotEntry({ key: settingKey, value: userValue })],
     }),
   );
   ctx.views.refreshTools();
@@ -211,7 +206,7 @@ async function applySettings(
       continue;
     }
     try {
-      await ctx.settings.updateGlobal(fullKey(entry), entry.value);
+      await ctx.services.settingsPort.update(fullKey(entry), entry.value, 'global');
     } catch (error) {
       throw new AwmError('AWM-CFG-008', { cause: error, details: { setting: fullKey(entry) } });
     }
@@ -244,16 +239,22 @@ async function restoreBackup(ctx: CommandContext): Promise<void> {
     ...(selection.settingIndexes.size > 0 ? [m.restoreSettingsNote()] : []),
   ];
   if (!(await confirmModal(m.restoreConfirm(date), detail, m.restoreButton()))) return;
-  const report = await withNotificationProgress(m.restoring(), () =>
-    ctx.services.backup.restore(manifest.id, {
-      ...(selection.allPaths ? {} : { onlyPaths: selection.paths }),
-      preserveCurrent: true,
-    }),
-  );
-  const settings = await applySettings(ctx, report.settings, selection.settingIndexes);
-  ctx.views.refreshAccounts();
-  ctx.views.refreshWorkspaces();
-  ctx.views.refreshTools();
+  let report: RestoreReport;
+  let settings: number;
+  try {
+    report = await withNotificationProgress(m.restoring(), () =>
+      ctx.services.backup.restore(manifest.id, {
+        ...(selection.allPaths ? {} : { onlyPaths: selection.paths }),
+        preserveCurrent: true,
+      }),
+    );
+    settings = await applySettings(ctx, report.settings, selection.settingIndexes);
+  } finally {
+    // Even a restore that failed part-way may have changed the registry or left a journal behind.
+    ctx.views.refreshAccounts();
+    ctx.views.refreshWorkspaces();
+    ctx.views.refreshTools();
+  }
   const restored = report.restoredFiles + report.restoredLinks;
   if (report.skipped.length > 0) {
     return notifyWarning(
@@ -336,18 +337,27 @@ async function recoverOperations(ctx: CommandContext): Promise<void> {
   );
   if (choice === r.rollBack()) return rollBack(ctx, journal.id);
   if (choice === r.markResolved()) {
-    await ctx.services.transactions.markResolved(journal.id);
-    ctx.views.refreshTools();
+    try {
+      await ctx.services.transactions.markResolved(journal.id);
+    } finally {
+      ctx.views.refreshTools();
+    }
     return notifyInfo(r.resolved());
   }
 }
 
 async function rollBack(ctx: CommandContext, journalId: string): Promise<void> {
-  const result = await ctx.services.transactions.rollback(journalId);
-  // The views recount interrupted operations (badge, Settings & Tools entry, pendingRecovery key).
-  ctx.views.refreshTools();
-  ctx.views.refreshAccounts();
-  ctx.views.refreshSessions();
+  let result: TransactionJournal;
+  try {
+    result = await ctx.services.transactions.rollback(journalId);
+  } finally {
+    // Whatever the outcome (a failed rollback leaves the journal 'failed'), the views recount the
+    // interrupted operations (badge, Settings & Tools entry, pendingRecovery key) and re-read what the
+    // undone steps may have changed.
+    ctx.views.refreshTools();
+    ctx.views.refreshAccounts();
+    ctx.views.refreshSessions();
+  }
   if (result.status === 'rolled-back') return notifyInfo(r.rolledBack());
   ctx.services.logger.warn('A rollback ended without rolling back every step', {
     status: result.status,

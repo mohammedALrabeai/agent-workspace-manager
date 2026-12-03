@@ -96,7 +96,7 @@ describe('DiagnosticsProvider', () => {
         check({
           id: 'cli.version-support',
           severity: 'error',
-          params: { version: '2.1.221', minimum: '2.1.317' },
+          params: { version: '2.1.221', status: 'too-old', minimum: '2.1.317', maxTested: '2.1.334' },
           errorCode: 'AWM-CMP-002',
           recovery: 'installClaude',
         }),
@@ -124,8 +124,31 @@ describe('DiagnosticsProvider', () => {
     expect(tooltip).toContain('Error code\\: AWM\\-CMP\\-002');
     expect(tooltip).toContain('Select this item to run\\: Set the location of Claude Code');
     expect(entry.accessibilityInformation?.label).toBe(
-      'Claude Code version: error. Version 2.1.221 is older than 2.1.317. Update Claude Code to use every feature.',
+      'Claude Code version: error. Version 2.1.221 is older than 2.1.317, the oldest supported version. Update Claude Code to verify accounts safely.',
     );
+  });
+
+  it('names the item of per-item results and shows data as plain text', async () => {
+    const rlo = String.fromCharCode(0x202e);
+    provider.setReport(
+      report([
+        check({
+          id: 'account.permissions',
+          category: 'accounts',
+          severity: 'warning',
+          params: { accountId: ACCOUNT_A, account: `Client${rlo} A`, mode: '755' },
+          errorCode: 'AWM-PERM-003',
+        }),
+      ]),
+    );
+    const [category] = await provider.getChildren();
+    const [node] = await provider.getChildren(category);
+    const entry = item(node!);
+    expect(entry.label).toBe('Account folder permissions: Client A');
+    expect(entry.accessibilityInformation?.label).toBe(
+      'Account folder permissions: Client A: warning. Other users can open the folder (permissions 755). Restrict it to your user.',
+    );
+    expect((entry.tooltip as vscode.MarkdownString).value).not.toContain(rlo);
   });
 
   it('gives passed checks no command and describes unknown checks generically', async () => {

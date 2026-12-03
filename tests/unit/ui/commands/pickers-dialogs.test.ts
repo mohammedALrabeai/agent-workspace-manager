@@ -1,6 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AccountColor, AccountHealth } from '../../../../src/domain/account';
-import type { CheckCategory, CheckSeverity } from '../../../../src/modules/diagnostics/types';
 import type {
   ImportBlocker,
   ImportWarning,
@@ -18,11 +17,8 @@ import {
   pickColor,
   pickLoginMethod,
 } from '../../../../src/ui/commands/pickers';
-import { createSettingsAccess } from '../../../../src/ui/commands/settings-access';
 import type { CommandContext } from '../../../../src/ui/commands/context';
 import {
-  checkCategoryName,
-  checkSeverityName,
   colorName,
   healthText,
   importBlockerText,
@@ -32,7 +28,11 @@ import {
   resumeWarningText,
   verificationMessage,
 } from '../../../../src/ui/messages/commands';
-import { ConfigurationTarget, fake, window as fakeWindow } from '../../../support/vscode-fake';
+import {
+  fake,
+  window as fakeWindow,
+  type FakeQuickPick,
+} from '../../../support/vscode-fake';
 import {
   ACCOUNT_A,
   ACCOUNT_B,
@@ -45,7 +45,7 @@ import {
   StubViews,
   type TestServices,
 } from './support/fake-services';
-import { installQuickPickStub, pickAccount, value, type FakeQuickPick } from './support/harness';
+import { pickAccount, pressButton, value } from './support/harness';
 
 let services: TestServices;
 let ctx: CommandContext;
@@ -53,9 +53,9 @@ let quickPicks: FakeQuickPick[];
 
 beforeEach(() => {
   fake.reset();
-  quickPicks = installQuickPickStub();
+  quickPicks = fake.state.quickPicks;
   services = createServices();
-  ctx = { services, views: new StubViews(), settings: createSettingsAccess(), hooks: {} };
+  ctx = { services, views: new StubViews() };
 });
 
 describe('account picker', () => {
@@ -101,7 +101,7 @@ describe('account picker', () => {
     services.accounts.views = [accountView(accountRecord(ACCOUNT_A))];
     fake.queueAnswers({});
     expect(await pickAccountFlow(ctx, { title: 'T' })).toBeUndefined();
-    fake.queueAnswers({ itemButton: 'unknown', accountId: ACCOUNT_A });
+    fake.queueAnswers(pressButton(ACCOUNT_A, 'unknown'));
     const pending = pickAccountFlow(ctx, { title: 'T' });
     await vi.waitFor(() => expect(quickPicks).toHaveLength(2));
     expect(quickPicks[1]?.disposed).toBe(false);
@@ -218,31 +218,6 @@ describe('consent dialogs', () => {
   });
 });
 
-describe('settings access', () => {
-  it('reads and writes User values with an explicit Global target', async () => {
-    const access = createSettingsAccess();
-    fake.setSetting('claudeCode.environmentVariables', { globalValue: [1], workspaceValue: [2] });
-    expect(access.globalValue('claudeCode.environmentVariables')).toEqual([1]);
-    expect(access.globalValue('claudeCode.unknown')).toBeUndefined();
-    await access.updateGlobal('claudeCode.environmentVariables', undefined);
-    expect(fake.state.settingWrites).toEqual([
-      {
-        key: 'claudeCode.environmentVariables',
-        value: undefined,
-        target: ConfigurationTarget.Global,
-      },
-    ]);
-  });
-
-  it('accepts keys without a section', async () => {
-    const access = createSettingsAccess();
-    fake.setSetting('topLevel', { globalValue: true });
-    expect(access.globalValue('topLevel')).toBe(true);
-    await access.updateGlobal('topLevel', false);
-    expect(fake.state.settingWrites.at(-1)).toMatchObject({ key: 'topLevel', value: false });
-  });
-});
-
 describe('message switches', () => {
   it('names every health state, colour, category and severity', () => {
     const healths: AccountHealth[] = [
@@ -272,20 +247,6 @@ describe('message switches', () => {
       'gray',
     ];
     expect(new Set(colors.map(colorName)).size).toBe(colors.length);
-    const categories: CheckCategory[] = [
-      'installation',
-      'compatibility',
-      'environment',
-      'accounts',
-      'settings',
-      'workspace',
-      'history',
-      'backups',
-      'recovery',
-    ];
-    expect(new Set(categories.map(checkCategoryName)).size).toBe(categories.length);
-    const severities: CheckSeverity[] = ['ok', 'info', 'warning', 'error'];
-    expect(new Set(severities.map(checkSeverityName)).size).toBe(severities.length);
   });
 
   it('explains every verification outcome, resume warning, import blocker and import warning', () => {

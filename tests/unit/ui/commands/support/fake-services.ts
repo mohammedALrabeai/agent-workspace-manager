@@ -32,6 +32,7 @@ import type {
   EffectivePolicy,
   HistoryPolicyService,
 } from '../../../../../src/modules/history/types';
+import { QUARANTINE_DIRECTORY } from '../../../../../src/modules/recovery/quarantine';
 import type { TransactionManager } from '../../../../../src/modules/recovery/types';
 import { TrustGuard } from '../../../../../src/modules/security/trust-guard';
 import type {
@@ -59,6 +60,7 @@ import type { SessionFilterState, ViewsApi } from '../../../../../src/ui/views/v
 import {
   FakeClaudeRuntime,
   FakeOfficialExtensionPort,
+  FakeSettingsPort,
   FakeTerminalPort,
   FakeWorkspacePort,
   MemoryMemento,
@@ -69,6 +71,7 @@ import {
 export const NOW = '2026-12-02T12:00:00.000Z';
 export const HOME = '/home/tester';
 export const DATA_ROOT = `${HOME}/.agent-workspace-manager`;
+export const QUARANTINE_ROOT = `${DATA_ROOT}/${QUARANTINE_DIRECTORY}`;
 export const PROJECT = `${HOME}/work/project`;
 export const ACCOUNT_A = '00000000-0000-4000-8000-00000000000a';
 export const ACCOUNT_B = '00000000-0000-4000-8000-00000000000b';
@@ -413,6 +416,8 @@ export function stubLogin(): StubLogin {
 
 export class StubWindowAccount implements Stubbed<Omit<WindowAccountService, 'onDidChange'>> {
   current: WindowAccountState = windowState();
+  /** Bindings offered for "Relink" (possiblyMovedCandidates). */
+  candidates: WorkspaceBindingRecord[] = [];
   private readonly emitter = new Emitter<WindowAccountState>();
   readonly onDidChange = this.emitter.event;
   readonly state = vi.fn<WindowAccountService['state']>(() => this.current);
@@ -427,6 +432,11 @@ export class StubWindowAccount implements Stubbed<Omit<WindowAccountService, 'on
   });
   readonly verify = vi.fn<WindowAccountService['verify']>(async () => this.current);
   readonly refresh = vi.fn<WindowAccountService['refresh']>(async () => this.current);
+  readonly possiblyMovedCandidates = vi.fn<WindowAccountService['possiblyMovedCandidates']>(
+    () => this.candidates,
+  );
+  readonly settled = vi.fn<WindowAccountService['settled']>(async () => undefined);
+  readonly dispose = vi.fn<WindowAccountService['dispose']>(() => undefined);
 }
 
 export class StubPanelAccount implements Stubbed<PanelAccountService> {
@@ -546,6 +556,7 @@ export class StubHistory implements Stubbed<Omit<HistoryPolicyService, 'onDidCha
   readonly retention = vi.fn<HistoryPolicyService['retention']>(async (ids) =>
     ids.map((accountId) => ({ accountId, assumedDefault: true })),
   );
+  readonly dispose = vi.fn<HistoryPolicyService['dispose']>(() => undefined);
 }
 
 export class StubBackup implements Stubbed<Omit<BackupService, 'rootPath'>> {
@@ -685,8 +696,10 @@ export interface TestServices extends AppServices {
   readonly launchSpecs: StubLaunchSpecs;
   readonly workspace: FakeWorkspacePort;
   readonly terminal: FakeTerminalPort;
+  readonly settingsPort: FakeSettingsPort;
   readonly official: FakeOfficialExtensionPort;
   readonly workspaceState: MemoryMemento;
+  readonly showLogs: Mock<() => void>;
   /** Toggle Workspace Trust for the TrustGuard. */
   trusted: boolean;
   readonly logSink: MemoryLogSink;
@@ -718,6 +731,7 @@ export function createServices(): TestServices {
     trust: new TrustGuard(() => state.trusted),
     workspace: new FakeWorkspacePort({ kind: 'folder', folders: [PROJECT], name: 'project' }),
     terminal: new FakeTerminalPort(),
+    settingsPort: new FakeSettingsPort(),
     official: new FakeOfficialExtensionPort(),
     platform: stubPlatform(),
     environment: environmentInfo(),
@@ -725,7 +739,9 @@ export function createServices(): TestServices {
     logger: createLogger(logSink, { homeDir: HOME }),
     clock: fixedClock(NOW),
     dataRoot: DATA_ROOT,
+    quarantineRoot: QUARANTINE_ROOT,
     extensionVersion: '0.1.0',
+    showLogs: vi.fn<() => void>(),
     logSink,
   };
   return Object.defineProperty(services, 'trusted', {

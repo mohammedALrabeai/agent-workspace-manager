@@ -10,23 +10,15 @@ import type { AppServices } from '../app-services';
 import { WORKBENCH_COMMANDS } from '../notifications/error-presenter';
 import type { AccountNode } from '../views/nodes';
 import type { ViewsApi } from '../views/views-api';
-import type { SettingsAccess } from './settings-access';
 
 /** Handlers receive the first command argument (a tree node or a structured automation argument). */
 export type CommandHandler = (arg?: unknown) => Promise<void>;
 
 export type CommandTable = { readonly [Id in CommandId]?: CommandHandler };
 
-export interface CommandHooks {
-  /** Shows the extension's log output channel (LogOutputChannel.show, wired by the composition root). */
-  readonly showLogs?: () => void;
-}
-
 export interface CommandContext {
   readonly services: AppServices;
   readonly views: ViewsApi;
-  readonly settings: SettingsAccess;
-  readonly hooks: CommandHooks;
 }
 
 export function accountNode(accountId: string): AccountNode {

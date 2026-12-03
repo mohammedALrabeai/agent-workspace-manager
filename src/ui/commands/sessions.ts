@@ -255,10 +255,15 @@ async function runImportPlan(ctx: CommandContext, plan: SessionImportPlan): Prom
     refreshSessions(ctx);
     return;
   }
-  await withNotificationProgress(importMessages.copyProgress(targetParty.label), () =>
-    ctx.services.imports.execute(plan),
-  );
-  refreshSessions(ctx);
+  try {
+    await withNotificationProgress(importMessages.copyProgress(targetParty.label), () =>
+      ctx.services.imports.execute(plan),
+    );
+  } finally {
+    // A copy that failed part-way is rolled back, or left as an interrupted operation to recover.
+    refreshSessions(ctx);
+    ctx.views.refreshTools();
+  }
   const transcript = plan.copies.find((copy) => copy.kind === 'file')?.destination;
   const reveal: NotificationAction[] =
     transcript === undefined
@@ -289,6 +294,7 @@ async function moveToAccount(
 // View filters and read-only actions
 // ------------------------------------------------------------------------------------------------
 
+/** Drops the catalog's cached metadata first, so the view's next listing reads the files again. */
 function refreshSessions(ctx: CommandContext): void {
   ctx.services.sessions.invalidate();
   ctx.views.refreshSessions();

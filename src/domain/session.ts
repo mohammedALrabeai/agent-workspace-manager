@@ -5,6 +5,16 @@
 
 export type SessionHealth = 'ok' | 'corrupted' | 'unsupported-format' | 'missing' | 'empty';
 
+/** Ownership facts Claude Code records in the transcript (identifiers only, never e-mails). */
+export interface SessionOwnerInfo {
+  readonly accountUuid?: string;
+  readonly organizationUuid?: string;
+  /** Non-empty (e.g. ["ldr"]) for limited-retention organizations: never imported or shown elsewhere. */
+  readonly restricted: readonly string[];
+  /** Organizations named by `hybrid-organization` records. */
+  readonly hybridOrganizationUuids?: readonly string[];
+}
+
 /** Where a session file was found. */
 export interface SessionLocation {
   /** Account whose config dir contains the file (undefined for unmanaged dirs). */
@@ -35,6 +45,8 @@ export interface SessionSummary {
   readonly sizeBytes: number;
   readonly messageCountEstimate?: number;
   readonly health: SessionHealth;
+  /** Ownership recorded in the transcript (Claude Code 2.1.33x+); absent for older sessions. */
+  readonly owner?: SessionOwnerInfo;
   /** Same sessionId was found in more than one location. */
   readonly duplicateOf?: readonly string[];
 }

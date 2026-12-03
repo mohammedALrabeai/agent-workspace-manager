@@ -17,6 +17,8 @@ export const MAX_IDENTIFIER_LENGTH = 100;
 export const MAX_PATH_LENGTH = 4096;
 /** At most this many distinct restriction markers are kept per session. */
 export const MAX_RESTRICTION_MARKERS = 16;
+/** At most this many distinct organizations of `hybrid-organization` records are kept per session. */
+export const MAX_HYBRID_ORGANIZATIONS = 16;
 /**
  * Stands for a `restricted` value whose shape is not understood. Restrictions fail closed: an unexpected
  * value still marks the session as restricted, so it is never imported or exported.

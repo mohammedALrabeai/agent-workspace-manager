@@ -9,6 +9,7 @@ import {
   scanTranscript,
   toTranscriptMetadata,
 } from '../../../../../src/adapters/claude/storage/transcript-scan';
+import { MAX_HYBRID_ORGANIZATIONS } from '../../../../../src/adapters/claude/storage/transcript-fields';
 import type { TranscriptWindow } from '../../../../../src/adapters/claude/storage/transcript-lines';
 import { TranscriptBuilder, testUuid } from '../../../../fixtures/transcripts/builder';
 
@@ -384,6 +385,84 @@ describe('owner and restriction markers', () => {
       .user('p')
       .assistant('a');
     expect(metadataOf(whole(builder))).not.toHaveProperty('owner');
+  });
+});
+
+describe('hybrid organizations', () => {
+  const ORG_1 = testUuid(1, '33333333');
+  const ORG_2 = testUuid(2, '33333333');
+  const ORG_3 = testUuid(3, '33333333');
+
+  it('collects the organization of every hybrid-organization record of a window', () => {
+    const facts = collectFacts(
+      [
+        { type: 'hybrid-organization', organizationUuid: ORG_1, accountUuid: 'a' },
+        { type: 'hybrid-organization', organizationUuid: ORG_2, vetoedAgainstAccountUuid: 'b' },
+        { type: 'hybrid-organization', organizationUuid: ORG_1 },
+      ],
+      { firstPrompt: false, lastPrompt: false },
+    );
+    expect(facts.hybridOrganizationUuids).toEqual([ORG_1, ORG_2]);
+    expect(facts.knownRecordCount).toBe(3);
+    expect(facts.owner).toBeUndefined();
+  });
+
+  it('unites the organizations of the head and tail windows (head first, each once)', () => {
+    const headText = new TranscriptBuilder({ sessionId: ID })
+      .user('p')
+      .hybridOrganization({ organizationUuid: ORG_2 })
+      .text();
+    const tailText = new TranscriptBuilder({ sessionId: ID })
+      .hybridOrganization({ organizationUuid: ORG_3, accountUuid: testUuid(9, '11111111') })
+      .hybridOrganization({ organizationUuid: ORG_2 })
+      .text();
+    const metadata = toTranscriptMetadata(
+      ID,
+      scanTranscript(head(headText), tail(tailText), false),
+      undefined,
+    );
+    expect(metadata.hybridOrganizationUuids).toEqual([ORG_2, ORG_3]);
+    expect(metadata).not.toHaveProperty('owner');
+  });
+
+  it('reads a single window once (head and tail are the same window)', () => {
+    const builder = new TranscriptBuilder({ sessionId: ID })
+      .user('p')
+      .sessionOwner({ accountUuid: 'a', organizationUuid: ORG_1 })
+      .hybridOrganization({ organizationUuid: ORG_1 });
+    const metadata = metadataOf(whole(builder));
+    expect(metadata.hybridOrganizationUuids).toEqual([ORG_1]);
+    expect(metadata.owner).toEqual({ accountUuid: 'a', organizationUuid: ORG_1, restricted: [] });
+  });
+
+  it('ignores records without a usable organization id and omits the field without records', () => {
+    const builder = new TranscriptBuilder({ sessionId: ID })
+      .user('p')
+      .hybridOrganization({ organizationUuid: 42 })
+      .hybridOrganization({ organizationUuid: 'has space' })
+      .hybridOrganization({ organizationUuid: '' })
+      .hybridOrganization({})
+      .record({ type: 'hybrid-organization', organizationUuid: 'x'.repeat(101) });
+    expect(metadataOf(whole(builder))).not.toHaveProperty('hybridOrganizationUuids');
+    expect(metadataOf(whole(new TranscriptBuilder({ sessionId: ID }).user('p')))).not.toHaveProperty(
+      'hybridOrganizationUuids',
+    );
+  });
+
+  it('caps the organizations of each window and of the union', () => {
+    const headText = new TranscriptBuilder({ sessionId: ID }).user('p');
+    const tailText = new TranscriptBuilder({ sessionId: ID });
+    for (let index = 0; index < 20; index++) {
+      headText.hybridOrganization({ organizationUuid: `head-${index}` });
+      tailText.hybridOrganization({ organizationUuid: `tail-${index}` });
+    }
+    const scan = scanTranscript(head(headText.text()), tail(tailText.text()), false);
+    expect(scan.head.hybridOrganizationUuids).toHaveLength(MAX_HYBRID_ORGANIZATIONS);
+    expect(scan.tail.hybridOrganizationUuids).toHaveLength(MAX_HYBRID_ORGANIZATIONS);
+    const organizations = toTranscriptMetadata(ID, scan, undefined).hybridOrganizationUuids ?? [];
+    expect(organizations).toHaveLength(MAX_HYBRID_ORGANIZATIONS);
+    expect(organizations[0]).toBe('head-0');
+    expect(organizations.at(-1)).toBe(`head-${MAX_HYBRID_ORGANIZATIONS - 1}`);
   });
 });
 

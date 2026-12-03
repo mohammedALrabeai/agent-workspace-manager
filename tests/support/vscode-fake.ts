@@ -218,6 +218,107 @@ export interface FakeExtension {
   extensionUri?: Uri;
 }
 
+/**
+ * Queued answer for a QuickPick of window.createQuickPick: press a button of one item instead of
+ * accepting an item (see itemButtonPress).
+ */
+export interface ItemButtonPress {
+  readonly kind: 'item-button-press';
+  /** Chooses the item (among the quick pick's `items`) whose button is pressed. */
+  readonly item: (item: unknown) => boolean;
+  /** Chooses the button among that item's `buttons`. */
+  readonly button: (button: unknown) => boolean;
+}
+
+export function itemButtonPress(
+  item: (item: unknown) => boolean,
+  button: (button: unknown) => boolean,
+): ItemButtonPress {
+  return { kind: 'item-button-press', item, button };
+}
+
+function isItemButtonPress(value: unknown): value is ItemButtonPress {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    (value as { kind?: unknown }).kind === 'item-button-press'
+  );
+}
+
+function buttonsOf(item: unknown): readonly unknown[] {
+  const buttons: unknown =
+    typeof item === 'object' && item !== null ? (item as { buttons?: unknown }).buttons : undefined;
+  return Array.isArray(buttons) ? (buttons as readonly unknown[]) : [];
+}
+
+/**
+ * QuickPick created through window.createQuickPick. show() consumes the next queued answer (FIFO, shared
+ * with show*Message/showQuickPick/showInputBox):
+ *  - undefined: the pick is dismissed (onDidHide);
+ *  - an ItemButtonPress: the chosen button of the chosen item is pressed (onDidTriggerItemButton); a
+ *    button that cannot be found is reported as an empty object;
+ *  - an array: those items are selected and accepted (canSelectMany);
+ *  - anything else: that item is selected and accepted (onDidAccept).
+ * hide() fires onDidHide like VS Code does; every instance is recorded in fake.state.quickPicks.
+ */
+export class FakeQuickPick<T = unknown> {
+  title: string | undefined;
+  placeholder: string | undefined;
+  value = '';
+  matchOnDescription = false;
+  matchOnDetail = false;
+  canSelectMany = false;
+  ignoreFocusOut = false;
+  busy = false;
+  enabled = true;
+  items: readonly T[] = [];
+  activeItems: readonly T[] = [];
+  selectedItems: readonly T[] = [];
+  buttons: readonly unknown[] = [];
+  shown = false;
+  disposed = false;
+  private readonly acceptEmitter = new EventEmitter<void>();
+  private readonly hideEmitter = new EventEmitter<void>();
+  private readonly itemButtonEmitter = new EventEmitter<{ button: unknown; item: T }>();
+  private readonly valueEmitter = new EventEmitter<string>();
+  private readonly activeEmitter = new EventEmitter<readonly T[]>();
+  private readonly selectionEmitter = new EventEmitter<readonly T[]>();
+  private readonly buttonEmitter = new EventEmitter<unknown>();
+  readonly onDidAccept = this.acceptEmitter.event;
+  readonly onDidHide = this.hideEmitter.event;
+  readonly onDidTriggerItemButton = this.itemButtonEmitter.event;
+  readonly onDidChangeValue = this.valueEmitter.event;
+  readonly onDidChangeActive = this.activeEmitter.event;
+  readonly onDidChangeSelection = this.selectionEmitter.event;
+  readonly onDidTriggerButton = this.buttonEmitter.event;
+
+  show(): void {
+    this.shown = true;
+    const answer = nextAnswer();
+    if (answer === undefined) {
+      this.hide();
+      return;
+    }
+    if (isItemButtonPress(answer)) {
+      const item = this.items.find((candidate) => answer.item(candidate));
+      const button = buttonsOf(item).find((candidate) => answer.button(candidate)) ?? {};
+      this.itemButtonEmitter.fire({ button, item: item as T });
+      return;
+    }
+    this.selectedItems = Array.isArray(answer) ? (answer as T[]) : [answer as T];
+    this.selectionEmitter.fire(this.selectedItems);
+    this.acceptEmitter.fire();
+  }
+
+  hide(): void {
+    this.hideEmitter.fire();
+  }
+
+  dispose(): void {
+    this.disposed = true;
+  }
+}
+
 /** Output channel created through window.createOutputChannel (show() calls record preserveFocus). */
 export interface FakeOutputChannelRecord {
   name: string;
@@ -249,6 +350,8 @@ function freshState() {
     /** Queue of answers for show*Message, showQuickPick, showInputBox (FIFO). `undefined` = dismissed. */
     answers: [] as unknown[],
     terminals: [] as FakeTerminal[],
+    /** Quick picks created through window.createQuickPick, in creation order. */
+    quickPicks: [] as FakeQuickPick[],
     statusBarItems: [] as Array<Record<string, unknown>>,
     treeProviders: new Map<string, unknown>(),
     openedExternal: [] as string[],
@@ -448,6 +551,11 @@ export const window = {
   showWarningMessage: (message: string, ...rest: unknown[]) => pushMessage('warning', message, rest),
   showErrorMessage: (message: string, ...rest: unknown[]) => pushMessage('error', message, rest),
   showQuickPick: (_items: unknown, _options?: unknown) => Promise.resolve(nextAnswer()),
+  createQuickPick<T = unknown>(): FakeQuickPick<T> {
+    const quickPick = new FakeQuickPick<T>();
+    fake.state.quickPicks.push(quickPick as FakeQuickPick);
+    return quickPick;
+  },
   showInputBox: (_options?: unknown) => Promise.resolve(nextAnswer()),
   showOpenDialog: (_options?: unknown) => Promise.resolve(nextAnswer()),
   showSaveDialog: (_options?: unknown) => Promise.resolve(nextAnswer()),

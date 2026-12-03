@@ -1,7 +1,9 @@
 /**
  * Workspace assignment commands (FR-WS-*). Bindings live only in the local registry; commands receive
  * binding ids from tree nodes and re-resolve them through WorkspaceBindingService.list(). Assigning an
- * account to the workspace open in this window also selects it for this window's terminals.
+ * account to the workspace open in this window also selects it for this window's terminals. Relinking a
+ * moved folder offers the assignments the window account service matched to this workspace first
+ * (WindowAccountService.possiblyMovedCandidates), then every other assignment whose folder is missing.
  */
 import * as vscode from 'vscode';
 import { AwmError } from '../../core/errors';
@@ -89,9 +91,14 @@ async function unassignWorkspace(ctx: CommandContext): Promise<void> {
 // All assignments
 // ------------------------------------------------------------------------------------------------
 
-function bindingItem(ctx: CommandContext, binding: WorkspaceBindingView): ValueItem<string> {
+function bindingItem(
+  ctx: CommandContext,
+  binding: WorkspaceBindingView,
+  suggested = false,
+): ValueItem<string> {
   const facts = [
     plain(displayPath(ctx, binding.record.path)),
+    ...(suggested ? [m.looksLikeThisWorkspace()] : []),
     ...(binding.isCurrent ? [m.thisWorkspace()] : []),
     ...(binding.pathExists ? [] : [m.folderMissing()]),
     ...(binding.otherWindows > 0 ? [m.otherWindows(binding.otherWindows)] : []),
@@ -167,19 +174,32 @@ async function relinkWorkspace(ctx: CommandContext, arg: unknown): Promise<void>
   return notifyInfo(m.relinked(name(binding)));
 }
 
+/**
+ * The assignment to relink, chosen among those whose folder is missing (as listed now, so an assignment
+ * whose folder came back is never offered). Those the window account service found to look like this
+ * workspace (moved or renamed folder) come first and are marked.
+ */
 async function pickMovedBinding(ctx: CommandContext): Promise<WorkspaceBindingView | undefined> {
-  const candidates = (await listBindings(ctx)).filter(
+  const missing = (await listBindings(ctx)).filter(
     (binding) => !binding.pathExists && !binding.isCurrent,
   );
-  if (candidates.length === 0) {
+  if (missing.length === 0) {
     await notifyInfo(m.relinkNone());
     return undefined;
   }
+  const suggestedIds = new Set(
+    ctx.services.windowAccount.possiblyMovedCandidates().map((candidate) => candidate.id),
+  );
+  const suggested = missing.filter((binding) => suggestedIds.has(binding.record.id));
+  const others = missing.filter((binding) => !suggestedIds.has(binding.record.id));
   const chosen = await pickValue(
-    candidates.map((binding) => bindingItem(ctx, binding)),
+    [
+      ...suggested.map((binding) => bindingItem(ctx, binding, true)),
+      ...others.map((binding) => bindingItem(ctx, binding)),
+    ],
     { title: m.relinkTitle(), placeHolder: m.relinkPlaceholder(), matchOnDetail: true },
   );
-  return candidates.find((binding) => binding.record.id === chosen?.value);
+  return missing.find((binding) => binding.record.id === chosen?.value);
 }
 
 async function changeBinding(ctx: CommandContext, arg: unknown): Promise<void> {

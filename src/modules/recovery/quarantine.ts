@@ -24,7 +24,8 @@ import type { Logger } from '../../core/logger';
 import type { FileStat, FileSystem } from '../../infrastructure/fs/types';
 import { fileStamp, type Clock, type IdGenerator } from '../../shared/clock';
 
-const QUARANTINE_DIRECTORY = 'quarantine';
+/** Name of the quarantine folder inside the extension's data root (<dataRoot>/quarantine). */
+export const QUARANTINE_DIRECTORY = 'quarantine';
 const METADATA_DIRECTORY = '.meta';
 const DIRECTORY_MODE = 0o700;
 const FILE_MODE = 0o600;

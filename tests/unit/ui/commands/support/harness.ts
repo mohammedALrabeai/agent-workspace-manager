@@ -1,87 +1,39 @@
 /**
- * Test harness for the command handlers: resets the vscode fake, installs a local createQuickPick stub
- * (the shared fake has none; see the report's contract change requests), builds the fake services and
- * views, registers all commands and runs them by id. Answers for prompts come from fake.queueAnswers:
+ * Test harness for the command handlers: resets the vscode fake, builds the fake services and views,
+ * registers all commands and runs them by id. Answers for prompts come from fake.queueAnswers:
  *  - showQuickPick: `{ value }` (or an array of them with canPickMany), undefined = dismissed;
- *  - createQuickPick (account picker): `pickAccount(id)`, `pickAction('add')`, `pressButton(id, 'verify')`;
+ *  - createQuickPick (account picker, the shared FakeQuickPick): `pickAccount(id)`, `pickAction('add')`,
+ *    `pressButton(id, 'verify')`;
  *  - show*Message / showInputBox / showOpenDialog: the label, text or Uri array.
  */
 import { vi } from 'vitest';
 import type { CommandId } from '../../../../../src/shared/ids';
-import { registerCommands, type CommandHooks } from '../../../../../src/ui/commands';
+import { registerCommands } from '../../../../../src/ui/commands';
 import {
-  EventEmitter,
   fake,
+  itemButtonPress,
   window as fakeWindow,
   workspace as fakeWorkspace,
+  type FakeQuickPick,
+  type ItemButtonPress,
 } from '../../../../support/vscode-fake';
 import { createServices, StubViews, type TestServices } from './fake-services';
 
-interface StubItem {
+export type { FakeQuickPick } from '../../../../support/vscode-fake';
+
+/** Item of the account picker as the tests answer with it (see src/ui/commands/pickers.ts). */
+export interface PickItem {
+  readonly label?: string;
   readonly choice?: { readonly kind: string; readonly accountId?: string };
   readonly buttons?: ReadonlyArray<{ readonly action?: string }>;
-}
-
-interface ButtonAnswer {
-  readonly itemButton: string;
-  readonly accountId: string;
-}
-
-function isButtonAnswer(value: unknown): value is ButtonAnswer {
-  return typeof value === 'object' && value !== null && 'itemButton' in value;
-}
-
-/** Minimal QuickPick: show() consumes the next queued answer (item, button press or dismissal). */
-export class FakeQuickPick {
-  title: string | undefined;
-  placeholder: string | undefined;
-  matchOnDescription = false;
-  matchOnDetail = false;
-  items: readonly StubItem[] = [];
-  activeItems: readonly StubItem[] = [];
-  selectedItems: readonly StubItem[] = [];
-  shown = false;
-  disposed = false;
-  private readonly accept = new EventEmitter<void>();
-  private readonly hidden = new EventEmitter<void>();
-  private readonly button = new EventEmitter<{ button: unknown; item: unknown }>();
-  readonly onDidAccept = this.accept.event;
-  readonly onDidHide = this.hidden.event;
-  readonly onDidTriggerItemButton = this.button.event;
-
-  show(): void {
-    this.shown = true;
-    const answer = fake.state.answers.shift();
-    if (answer === undefined) {
-      this.hidden.fire();
-      return;
-    }
-    if (isButtonAnswer(answer)) {
-      const item = this.items.find((candidate) => candidate.choice?.accountId === answer.accountId);
-      const button =
-        item?.buttons?.find((candidate) => candidate.action === answer.itemButton) ?? {};
-      this.button.fire({ button, item });
-      return;
-    }
-    this.selectedItems = [answer as StubItem];
-    this.accept.fire();
-  }
-
-  hide(): void {
-    this.hidden.fire();
-  }
-
-  dispose(): void {
-    this.disposed = true;
-  }
 }
 
 export interface Harness {
   readonly services: TestServices;
   readonly views: StubViews;
+  /** Quick picks created by the commands (fake.state.quickPicks). */
   readonly quickPicks: FakeQuickPick[];
   readonly subscriptions: Array<{ dispose(): unknown }>;
-  readonly showLogs: ReturnType<typeof vi.fn>;
   run(id: CommandId, arg?: unknown): Promise<void>;
   /** Messages shown so far (notifications and modals). */
   messages(): typeof fake.state.messages;
@@ -89,33 +41,17 @@ export interface Harness {
   executed(command: string): Array<{ command: string; args: unknown[] }>;
 }
 
-export function installQuickPickStub(): FakeQuickPick[] {
-  const created: FakeQuickPick[] = [];
-  (fakeWindow as unknown as Record<string, unknown>).createQuickPick = () => {
-    const quickPick = new FakeQuickPick();
-    created.push(quickPick);
-    return quickPick;
-  };
-  return created;
-}
-
-export function createHarness(
-  options: { readonly hooks?: CommandHooks; readonly withLogHook?: boolean } = {},
-): Harness {
+export function createHarness(): Harness {
   fake.reset();
-  const quickPicks = installQuickPickStub();
   const services = createServices();
   const views = new StubViews();
   const subscriptions: Array<{ dispose(): unknown }> = [];
-  const showLogs = vi.fn();
-  const hooks = options.hooks ?? (options.withLogHook === false ? {} : { showLogs });
-  registerCommands({ subscriptions }, services, views, hooks);
+  registerCommands({ subscriptions }, services, views);
   return {
     services,
     views,
-    quickPicks,
+    quickPicks: fake.state.quickPicks,
     subscriptions,
-    showLogs,
     async run(id, arg) {
       const handler = fake.state.commands.get(id);
       if (handler === undefined) throw new Error(`command ${id} is not registered`);
@@ -135,7 +71,7 @@ export function value<T>(v: T): { readonly label: string; readonly value: T } {
   return { label: 'answer', value: v };
 }
 
-export function pickAccount(accountId: string): StubItem {
+export function pickAccount(accountId: string): PickItem {
   return { choice: { kind: 'account', accountId } };
 }
 
@@ -145,8 +81,17 @@ export function pickAction(action: 'add' | 'import'): {
   return { choice: { kind: 'action', action } };
 }
 
-export function pressButton(accountId: string, itemButton: 'verify' | 'details'): ButtonAnswer {
-  return { itemButton, accountId };
+/** Items of the n-th quick pick the commands created (account picker items). */
+export function pickItems(h: Harness, index = 0): readonly PickItem[] {
+  return (h.quickPicks[index]?.items ?? []) as readonly PickItem[];
+}
+
+/** Presses the button with this action on the item of the account (unknown actions find no button). */
+export function pressButton(accountId: string, action: string): ItemButtonPress {
+  return itemButtonPress(
+    (item) => (item as PickItem).choice?.accountId === accountId,
+    (button) => (button as { action?: unknown }).action === action,
+  );
 }
 
 /** Spy that records the options (modal flag and detail) of warning dialogs while calling the fake. */

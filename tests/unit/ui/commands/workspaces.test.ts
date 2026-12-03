@@ -261,6 +261,37 @@ describe('workspaces.relink', () => {
   it('uses the node when given', async () => {
     await h.run(COMMANDS.workspacesRelink, binding2);
     expect(h.services.bindings.relink).toHaveBeenCalledWith(BINDING_2, expect.anything());
+    expect(h.services.windowAccount.possiblyMovedCandidates).not.toHaveBeenCalled();
+  });
+
+  it('offers the assignments that look like this workspace first, then other missing folders', async () => {
+    const other = bindingRecord(BINDING_1, ACCOUNT_A, { path: '/gone', displayName: 'gone' });
+    const candidate = bindingRecord(BINDING_2, ACCOUNT_B, { path: '/old/place' });
+    const vanished = bindingRecord('00000000-0000-4000-9000-000000000003', ACCOUNT_A);
+    h.services.bindings.views = [
+      bindingView(other, { isCurrent: false, pathExists: false }),
+      bindingView(candidate, { isCurrent: false, pathExists: false, accountLabel: 'Account B' }),
+    ];
+    // A candidate the registry no longer lists is never offered.
+    h.services.windowAccount.candidates = [candidate, vanished];
+    const quickPick = vi.spyOn(fakeWindow, 'showQuickPick');
+    fake.queueAnswers(value(BINDING_2));
+    await h.run(COMMANDS.workspacesRelink);
+    const items = quickPick.mock.calls[0]?.[0] as Array<{ value: string; detail: string }>;
+    expect(items.map((item) => item.value)).toEqual([BINDING_2, BINDING_1]);
+    expect(items[0]?.detail).toBe('/old/place · looks like this workspace · folder missing');
+    expect(items[1]?.detail).toBe('/gone · folder missing');
+    expect(h.services.windowAccount.possiblyMovedCandidates).toHaveBeenCalledTimes(1);
+    expect(h.services.bindings.relink).toHaveBeenCalledWith(BINDING_2, expect.anything());
+  });
+
+  it('never offers a candidate whose folder exists again', async () => {
+    const candidate = bindingRecord(BINDING_2, ACCOUNT_B, { path: '/old/place' });
+    h.services.bindings.views = [bindingView(candidate, { isCurrent: false, pathExists: true })];
+    h.services.windowAccount.candidates = [candidate];
+    await h.run(COMMANDS.workspacesRelink);
+    expect(h.lastMessage()?.message).toBe('There is no assignment whose folder is missing.');
+    expect(h.services.bindings.relink).not.toHaveBeenCalled();
   });
 
   it('explains when there is nothing to relink, or when the workspace cannot be bound', async () => {

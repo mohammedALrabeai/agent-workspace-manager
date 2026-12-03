@@ -11,17 +11,15 @@ import { presentError } from '../notifications/error-presenter';
 import type { ViewsApi } from '../views/views-api';
 import { accountCommands } from './accounts';
 import { backupCommands } from './backup';
-import type { CommandContext, CommandHandler, CommandHooks } from './context';
+import type { CommandContext, CommandHandler } from './context';
 import { diagnosticsCommands } from './diagnostics';
 import { generalCommands } from './general';
 import { COMMAND_GUARDS } from './guards';
 import { historyCommands } from './history';
 import { sessionCommands } from './sessions';
-import { createSettingsAccess } from './settings-access';
 import { switchingCommands } from './switching';
 import { workspaceCommands } from './workspaces';
 
-export type { CommandHooks } from './context';
 export { COMMAND_GUARDS } from './guards';
 
 /** Every command id mapped to its handler. */
@@ -58,9 +56,8 @@ export function registerCommands(
   context: { readonly subscriptions: Array<{ dispose(): unknown }> },
   services: AppServices,
   views: ViewsApi,
-  hooks: CommandHooks = {},
 ): void {
-  const ctx: CommandContext = { services, views, settings: createSettingsAccess(), hooks };
+  const ctx: CommandContext = { services, views };
   const table = commandTable(ctx);
   for (const id of Object.values(COMMANDS)) {
     const handler = table[id];

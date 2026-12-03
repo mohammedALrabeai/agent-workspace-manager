@@ -4,7 +4,8 @@
  * Redaction (`redact: true`) is applied to every string of the report BEFORE rendering, and again to the
  * localized titles produced by `describe()` (which may interpolate params):
  *  - core redaction: token shapes, e-mail addresses and the home folder ("~");
- *  - identity values of the known accounts (e-mails, organization names/ids) from the `secrets` provider;
+ *  - identity values of the known accounts (e-mails, organization names/ids): those of the `secrets`
+ *    provider (ReportExporterDeps) together with those the caller passes (ReportExportOptions.secrets);
  *  - the user name (the home folder's last segment) wherever it appears as a whole word.
  * Reports never contain environment variable values or file contents: checks only produce names,
  * classifications, counts and display paths (./context).
@@ -166,6 +167,11 @@ function categoriesOf(checks: readonly DiagnosticCheck[]): string[] {
   return [...known, ...other];
 }
 
+/** The entries of a secrets list; anything that is not an array contributes nothing. */
+function listOf(values: readonly string[] | undefined): readonly unknown[] {
+  return Array.isArray(values) ? values : [];
+}
+
 function categoryTitle(category: string): string {
   return Object.hasOwn(CATEGORY_TITLES, category)
     ? CATEGORY_TITLES[category as CheckCategory]
@@ -177,7 +183,7 @@ export class MarkdownJsonReportExporter implements ReportExporter {
 
   toMarkdown(report: DiagnosticReport, options: ReportExportOptions): string {
     const redact = options.redact !== false;
-    const redactor = this.redactor(redact);
+    const redactor = this.redactor(redact, options.secrets);
     const prepared = redact ? redactReport(report, redactor) : report;
     const summary = summaryOf(prepared.checks);
     const lines = [
@@ -201,9 +207,9 @@ export class MarkdownJsonReportExporter implements ReportExporter {
     return lines.join('\n');
   }
 
-  toJson(report: DiagnosticReport, options: Pick<ReportExportOptions, 'redact'>): string {
+  toJson(report: DiagnosticReport, options: Pick<ReportExportOptions, 'redact' | 'secrets'>): string {
     const redact = options.redact !== false;
-    const prepared = redact ? redactReport(report, this.redactor(true)) : report;
+    const prepared = redact ? redactReport(report, this.redactor(true, options.secrets)) : report;
     const document = {
       format: REPORT_FORMAT,
       schemaVersion: REPORT_SCHEMA_VERSION,
@@ -267,11 +273,15 @@ export class MarkdownJsonReportExporter implements ReportExporter {
     return { title: check.id };
   }
 
-  /** Identity for unredacted exports; otherwise core redaction, known identities and the user name. */
-  private redactor(redact: boolean): Redactor {
+  /**
+   * Identity for unredacted exports; otherwise core redaction, the known identities (provider and caller)
+   * and the user name.
+   */
+  private redactor(redact: boolean, extraSecrets: readonly string[] | undefined): Redactor {
     if (!redact) return (text) => text;
     const homeDir = this.safely(() => this.deps.homeDir?.());
-    const secrets = (this.safely(() => this.deps.secrets?.()) ?? []).filter(
+    const provided = this.safely(() => this.deps.secrets?.());
+    const secrets = [...new Set([...listOf(provided), ...listOf(extraSecrets)])].filter(
       (secret): secret is string => typeof secret === 'string',
     );
     const userName = userNameOf(homeDir);

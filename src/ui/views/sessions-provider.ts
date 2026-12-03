@@ -6,6 +6,10 @@
  * Listings are cached per refresh (the catalog reads transcript heads/tails; re-rendering for a label
  * change must not re-read them). Session items carry ids only; their contextValue flags (foreign,
  * restricted, unhealthy) drive the package.json menus, and the state is repeated in text.
+ *
+ * Ownership comes from SessionSummary.owner (recorded by Claude Code in the transcript): a non-empty
+ * `restricted` list locks the session to its own account, and the recorded organization is shown only as
+ * a short, non-identifying label (the last characters of its id), never as a name or a full id.
  */
 import * as vscode from 'vscode';
 
@@ -59,29 +63,27 @@ export function sessionLabel(summary: SessionSummary, showPreviews: boolean): st
   return preview !== '' ? preview : shortId(summary.sessionId);
 }
 
-function ownerOf(summary: SessionSummary): object | undefined {
-  if (!('owner' in summary)) return undefined;
-  const owner: unknown = summary.owner;
-  return typeof owner === 'object' && owner !== null ? owner : undefined;
-}
+/** Characters of an organization id shown in tooltips: enough to tell organizations apart. */
+export const ORGANIZATION_SUFFIX_LENGTH = 4;
 
 /**
  * Restricted sessions (non-empty `owner.restricted`, e.g. ["ldr"]) are never continued in or copied to
- * another account. Read defensively: summaries without owner facts count as not restricted, while any
- * non-empty marker list counts as restricted whatever its content (fail closed).
+ * another account. Sessions without owner facts (written before Claude Code recorded them) are not.
  */
 export function isRestricted(summary: SessionSummary): boolean {
-  const owner = ownerOf(summary);
-  if (owner === undefined || !('restricted' in owner)) return false;
-  const markers: unknown = owner.restricted;
-  return Array.isArray(markers) && markers.length > 0;
+  return (summary.owner?.restricted.length ?? 0) > 0;
 }
 
-function ownerOrganizationId(summary: SessionSummary): string | undefined {
-  const owner = ownerOf(summary);
-  if (owner === undefined || !('organizationUuid' in owner)) return undefined;
-  const id: unknown = owner.organizationUuid;
-  return typeof id === 'string' && id.trim() !== '' ? id.trim() : undefined;
+/**
+ * The organization recorded for the session as a short label: the last letters and digits of its id,
+ * lower-cased. Undefined when the transcript records no organization.
+ */
+export function organizationSuffix(summary: SessionSummary): string | undefined {
+  const suffix = (summary.owner?.organizationUuid ?? '')
+    .replace(/[^0-9A-Za-z]/g, '')
+    .slice(-ORGANIZATION_SUFFIX_LENGTH)
+    .toLowerCase();
+  return suffix === '' ? undefined : suffix;
 }
 
 /** contextValue flags matched by the package.json menus (`viewItem =~ /;flag/`). */
@@ -435,7 +437,7 @@ export class SessionsProvider extends TreeProvider<SessionsNode> {
     if (summary.cliVersion !== undefined) {
       builder.line(msg.sessionCliVersionLine(summary.cliVersion));
     }
-    const organization = this.organizationName(summary, snapshot);
+    const organization = organizationSuffix(summary);
     if (organization !== undefined) builder.line(msg.sessionOrganizationLine(organization));
     if (isRestricted(summary)) builder.line(msg.sessionRestrictedLine());
     if (summary.health !== 'ok') {
@@ -445,21 +447,5 @@ export class SessionsProvider extends TreeProvider<SessionsNode> {
       builder.line(msg.sessionPreviewLine(summary.preview));
     }
     return builder.line(msg.sessionIdLine(summary.sessionId)).build();
-  }
-
-  /** The organization name known from an account's identity, else the organization id. */
-  private organizationName(
-    summary: SessionSummary,
-    snapshot: SessionsSnapshot,
-  ): string | undefined {
-    const organizationId = ownerOrganizationId(summary);
-    if (organizationId === undefined) return undefined;
-    for (const view of snapshot.accounts.values()) {
-      const identity = view.identity ?? view.record.expectedIdentity;
-      if (identity?.orgId === organizationId && identity.orgName !== undefined) {
-        return identity.orgName;
-      }
-    }
-    return organizationId;
   }
 }

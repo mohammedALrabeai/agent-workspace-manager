@@ -1,12 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { COMMANDS } from '../../../../src/shared/ids';
 import { descriptionProblem, isRestorableSetting } from '../../../../src/ui/commands/backup';
-import {
-  ConfigurationTarget,
-  fake,
-  window as fakeWindow,
-  workspace as fakeWorkspace,
-} from '../../../support/vscode-fake';
+import { AwmError } from '../../../../src/core/errors';
+import { fake, window as fakeWindow, workspace as fakeWorkspace } from '../../../support/vscode-fake';
 import {
   BACKUP_1,
   DATA_ROOT,
@@ -27,7 +23,7 @@ beforeEach(() => {
 
 describe('backup.create', () => {
   it('backs up the registry file and the User value of the panel setting', async () => {
-    fake.setSetting('claudeCode.environmentVariables', {
+    h.services.settingsPort.set('claudeCode.environmentVariables', {
       globalValue: ENV_VALUE,
       workspaceValue: [],
     });
@@ -149,13 +145,13 @@ describe('backup.restore', () => {
       onlyPaths: [`${DATA_ROOT}/registry.json`],
       preserveCurrent: true,
     });
-    expect(fake.state.settingWrites).toEqual([
-      {
-        key: 'claudeCode.environmentVariables',
-        value: ENV_VALUE,
-        target: ConfigurationTarget.Global,
-      },
+    expect(h.services.settingsPort.writes).toEqual([
+      { key: 'claudeCode.environmentVariables', value: ENV_VALUE, scope: 'global' },
     ]);
+    expect(fake.state.settingWrites).toEqual([]);
+    expect(h.views.refreshAccounts).toHaveBeenCalled();
+    expect(h.views.refreshWorkspaces).toHaveBeenCalled();
+    expect(h.views.refreshTools).toHaveBeenCalled();
     expect(h.lastMessage()?.message).toBe(
       'Backup restored. Files and links restored: 1. Items moved to the quarantine folder: 1. Settings restored: 1.',
     );
@@ -173,7 +169,7 @@ describe('backup.restore', () => {
     );
     await h.run(COMMANDS.backupRestore);
     expect(h.services.backup.restore).toHaveBeenCalledWith(BACKUP_1, { preserveCurrent: true });
-    expect(fake.state.settingWrites).toEqual([]);
+    expect(h.services.settingsPort.writes).toEqual([]);
   });
 
   it('reports a settings write failure as AWM-CFG-008', async () => {
@@ -184,7 +180,7 @@ describe('backup.restore', () => {
       skipped: [],
       settings: (await h.services.backup.get(BACKUP_1)).settings,
     });
-    fake.state.failSettingWrites = true;
+    h.services.settingsPort.failWrites = true;
     fake.queueAnswers(value(BACKUP_1), [value({ kind: 'setting', index: 0 })], 'Restore');
     await h.run(COMMANDS.backupRestore);
     expect(h.lastMessage()).toMatchObject({
@@ -192,6 +188,20 @@ describe('backup.restore', () => {
       items: ['Restore Backup', 'Show Details'],
     });
     expect(h.lastMessage()?.message).toContain('(AWM-CFG-008)');
+    // The files were restored before the settings failed: the views still re-read everything.
+    expect(h.views.refreshAccounts).toHaveBeenCalled();
+    expect(h.views.refreshTools).toHaveBeenCalled();
+  });
+
+  it('refreshes the views even when the restore itself fails', async () => {
+    h.services.backup.restore.mockRejectedValueOnce(new AwmError('AWM-BAK-002'));
+    fake.queueAnswers(value(BACKUP_1), [value({ kind: 'setting', index: 0 })], 'Restore');
+    await h.run(COMMANDS.backupRestore);
+    expect(h.lastMessage()?.level).toBe('error');
+    expect(h.services.settingsPort.writes).toEqual([]);
+    expect(h.views.refreshAccounts).toHaveBeenCalled();
+    expect(h.views.refreshWorkspaces).toHaveBeenCalled();
+    expect(h.views.refreshTools).toHaveBeenCalled();
   });
 
   it('never writes settings entries that are not allowed, even if selected', async () => {
@@ -208,7 +218,7 @@ describe('backup.restore', () => {
       'Restore',
     );
     await h.run(COMMANDS.backupRestore);
-    expect(fake.state.settingWrites).toEqual([]);
+    expect(h.services.settingsPort.writes).toEqual([]);
     expect(h.lastMessage()?.message).toContain('Settings restored: 0.');
   });
 
@@ -394,7 +404,6 @@ describe('recovery.recover', () => {
 
   it('presents a failed rollback as an error with the restore recovery', async () => {
     h.services.transactions.incomplete = [journal()];
-    const { AwmError } = await import('../../../../src/core/errors');
     h.services.transactions.rollback.mockRejectedValueOnce(new AwmError('AWM-TX-002'));
     fake.queueAnswers(value(JOURNAL_1), 'Roll Back');
     await h.run(COMMANDS.recoveryRecover);
@@ -402,6 +411,19 @@ describe('recovery.recover', () => {
       level: 'error',
       items: ['Restore Backup', 'Show Details'],
     });
+    // The journal is now 'failed': the views recount the interrupted operations anyway.
+    expect(h.views.refreshTools).toHaveBeenCalledTimes(1);
+    expect(h.views.refreshAccounts).toHaveBeenCalledTimes(1);
+    expect(h.views.refreshSessions).toHaveBeenCalledTimes(1);
+  });
+
+  it('recounts the interrupted operations when marking one as resolved fails', async () => {
+    h.services.transactions.incomplete = [journal()];
+    h.services.transactions.markResolved.mockRejectedValueOnce(new AwmError('AWM-FS-003'));
+    fake.queueAnswers(value(JOURNAL_1), 'Mark as Resolved');
+    await h.run(COMMANDS.recoveryRecover);
+    expect(h.lastMessage()?.level).toBe('error');
+    expect(h.views.refreshTools).toHaveBeenCalledTimes(1);
   });
 
   it('changes nothing when the pick or the dialog is dismissed', async () => {

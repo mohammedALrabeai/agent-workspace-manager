@@ -21,7 +21,7 @@ import {
 import { TranscriptBuilder, testUuid } from '../../../fixtures/transcripts/builder';
 import { expectAwmError } from '../../../fixtures/transcripts/support';
 import { errnoError, pathEndsWith } from '../recovery/recovery-test-support';
-import { SessionHarness } from './support/session-harness';
+import { ORG_A, ORG_B, OWNER_A, SessionHarness } from './support/session-harness';
 
 const isWindows = process.platform === 'win32';
 const posixIt = it.skipIf(isWindows);
@@ -88,6 +88,11 @@ describe('listing', () => {
           modifiedAt: h.minutesAgo(5).toISOString(),
           sizeBytes: (await stat(written.file)).size,
           health: 'ok',
+          owner: {
+            accountUuid: testUuid(1, '11111111'),
+            organizationUuid: testUuid(2, '22222222'),
+            restricted: [],
+          },
         },
       ],
       countsByAccount: { [h.a.id]: 1, [h.b.id]: 0 },
@@ -95,6 +100,42 @@ describe('listing', () => {
       anomalies: [],
       collisions: [],
     });
+  });
+
+  it('passes the ownership facts of the transcript on (identifiers only)', async () => {
+    const restricted = await h.write(
+      h.a,
+      new TranscriptBuilder({ sessionId: testUuid(1), cwd: app })
+        .user('prompt')
+        .assistant('reply')
+        .sessionOwner({ accountUuid: OWNER_A, organizationUuid: ORG_A, restricted: ['ldr'] })
+        .hybridOrganization({ organizationUuid: ORG_B })
+        .sessionOwner({ accountUuid: OWNER_A, organizationUuid: ORG_A }),
+    );
+    const hybridOnly = await h.write(
+      h.a,
+      new TranscriptBuilder({ sessionId: testUuid(2), cwd: app })
+        .user('prompt')
+        .assistant('reply')
+        .hybridOrganization({ organizationUuid: ORG_B, accountUuid: OWNER_A }),
+    );
+    const older = await h.write(
+      h.a,
+      new TranscriptBuilder({ sessionId: testUuid(3), cwd: app, version: '2.1.221' })
+        .user('prompt')
+        .assistant('reply'),
+    );
+    expect((await h.summaryOf(restricted, h.a)).owner).toEqual({
+      accountUuid: OWNER_A,
+      organizationUuid: ORG_A,
+      restricted: ['ldr'],
+      hybridOrganizationUuids: [ORG_B],
+    });
+    expect((await h.summaryOf(hybridOnly, h.a)).owner).toEqual({
+      restricted: [],
+      hybridOrganizationUuids: [ORG_B],
+    });
+    expect(await h.summaryOf(older, h.a)).not.toHaveProperty('owner');
   });
 
   it('derives the title from the AI title, then the last prompt, then the summary', async () => {

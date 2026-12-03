@@ -318,6 +318,10 @@ export class FakeOfficialExtensionPort implements OfficialExtensionPort {
     return this.info;
   }
 
+  async refresh(): Promise<OfficialExtensionInfo> {
+    return this.info;
+  }
+
   change(info: Partial<OfficialExtensionInfo>): void {
     this.info = { ...this.info, ...info };
     this.emitter.fire(this.info);

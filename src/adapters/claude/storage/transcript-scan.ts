@@ -4,10 +4,15 @@
  * metadata records (custom-title, ai-title, tag, last-prompt, relocated, session-owner, ...) near the end of
  * the file, so current values come from the tail window and creation-time values from the head window.
  * When the whole file fits in one read, that single window serves as both head and tail.
+ *
+ * Ownership facts accumulate instead: restriction markers of every `session-owner` record and the
+ * organizations of every `hybrid-organization` record are united over both windows, because Claude Code
+ * applies its resume guards when ANY such record exists (§3.4, §7.2).
  */
 import type { SessionHealth } from '../../../domain/session';
 import type { SessionOwner, TranscriptMetadata } from '../types';
 import {
+  MAX_HYBRID_ORGANIZATIONS,
   MAX_RESTRICTION_MARKERS,
   absolutePath,
   boundedText,
@@ -95,6 +100,8 @@ export type WindowFacts = Readonly<Partial<Record<TextFactKey, string>>> & {
   readonly owner?: OwnerFacts;
   /** Union of the restriction markers of every `session-owner` record in the window. */
   readonly restrictionMarkers: readonly string[];
+  /** Organizations named by the `hybrid-organization` records of the window (first seen first). */
+  readonly hybridOrganizationUuids: readonly string[];
   readonly firstRecordIsSidechain?: boolean;
   readonly hasConversation: boolean;
   readonly knownRecordCount: number;
@@ -130,6 +137,7 @@ type MutableFacts = { -readonly [K in TextFactKey]?: string } & {
 class FactsCollector {
   private readonly facts: MutableFacts = { hasConversation: false, knownRecordCount: 0 };
   private readonly restricted = new Set<string>();
+  private readonly hybridOrganizations = new Set<string>();
 
   constructor(private readonly prompts: PromptCollection) {}
 
@@ -143,7 +151,11 @@ class FactsCollector {
   }
 
   result(): WindowFacts {
-    return { ...this.facts, restrictionMarkers: [...this.restricted] };
+    return {
+      ...this.facts,
+      restrictionMarkers: [...this.restricted],
+      hybridOrganizationUuids: [...this.hybridOrganizations],
+    };
   }
 
   /** Fields carried by many record types (messages, attachments, system records, ...). */
@@ -182,6 +194,8 @@ class FactsCollector {
         return;
       case 'session-owner':
         return this.observeOwner(record);
+      case 'hybrid-organization':
+        return this.observeHybridOrganization(record);
       case 'user':
         this.facts.hasConversation = true;
         return this.observePrompt(record);
@@ -202,6 +216,18 @@ class FactsCollector {
     };
     for (const marker of restrictionMarkers(ownValue(record, 'restricted'))) {
       if (this.restricted.size < MAX_RESTRICTION_MARKERS) this.restricted.add(marker);
+    }
+  }
+
+  /**
+   * `hybrid-organization` (2.1.332+): the conversation ran under this organization, and Claude Code then
+   * resumes it only there. A record without a usable organization id names nothing and is ignored.
+   */
+  private observeHybridOrganization(record: TranscriptRecord): void {
+    const organizationUuid = identifier(ownValue(record, 'organizationUuid'));
+    if (organizationUuid === undefined) return;
+    if (this.hybridOrganizations.size < MAX_HYBRID_ORGANIZATIONS) {
+      this.hybridOrganizations.add(organizationUuid);
     }
   }
 
@@ -308,6 +334,7 @@ export function toTranscriptMetadata(
   const customTitle = tail.customTitle ?? sidecarTitle ?? head.customTitle;
   const aiTitle = tail.aiTitle ?? head.aiTitle;
   const owner = ownerOf(head, tail);
+  const hybridOrganizationUuids = hybridOrganizationsOf(head, tail);
   return {
     sessionId,
     isSidechain: scan.isSidechain,
@@ -324,6 +351,7 @@ export function toTranscriptMetadata(
     ...defined('entrypoint', head.firstEntrypoint ?? tail.lastEntrypoint),
     ...defined('tag', tail.tag),
     ...(owner === undefined ? {} : { owner }),
+    ...(hybridOrganizationUuids.length === 0 ? {} : { hybridOrganizationUuids }),
     hasConversation: scan.hasConversation,
     health: scan.health,
   };
@@ -347,6 +375,15 @@ function ownerOf(head: WindowFacts, tail: WindowFacts): SessionOwner | undefined
   if (last === undefined) return undefined;
   const restricted = [...new Set([...head.restrictionMarkers, ...tail.restrictionMarkers])];
   return { ...last, restricted };
+}
+
+/**
+ * Organizations of the `hybrid-organization` records of both windows (head first, each id once, at most
+ * MAX_HYBRID_ORGANIZATIONS). When the whole file was read at once, head and tail are the same window.
+ */
+function hybridOrganizationsOf(head: WindowFacts, tail: WindowFacts): string[] {
+  const organizations = new Set([...head.hybridOrganizationUuids, ...tail.hybridOrganizationUuids]);
+  return [...organizations].slice(0, MAX_HYBRID_ORGANIZATIONS);
 }
 
 function defined<K extends string, V>(key: K, value: V | undefined): { [P in K]?: V } {

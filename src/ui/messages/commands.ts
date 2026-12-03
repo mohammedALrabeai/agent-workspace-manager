@@ -11,7 +11,6 @@
 import * as vscode from 'vscode';
 import type { AccountColor, AccountHealth, VerificationOutcome } from '../../domain/account';
 import type { HistoryPolicyMode } from '../../domain/history';
-import type { CheckCategory, CheckSeverity } from '../../modules/diagnostics/types';
 import type { ImportBlocker, ImportWarning, ResumeWarning } from '../../modules/sessions/types';
 
 // ------------------------------------------------------------------------------------------------
@@ -468,6 +467,7 @@ export const workspaceMessages = {
   accountMissing: () => vscode.l10n.t('account missing'),
   folderMissing: () => vscode.l10n.t('folder missing'),
   thisWorkspace: () => vscode.l10n.t('this workspace'),
+  looksLikeThisWorkspace: () => vscode.l10n.t('looks like this workspace'),
   otherWindows: (count: number) => vscode.l10n.t('open in other windows: {0}', count),
   actionOpen: () => vscode.l10n.t('Open in New Window'),
   actionChange: () => vscode.l10n.t('Change Assigned Account…'),
@@ -846,8 +846,6 @@ export const diagnosticsMessages = {
   finished: (errors: number, warnings: number) =>
     vscode.l10n.t('Diagnostics finished. Errors: {0}. Warnings: {1}.', errors, warnings),
   includeVerification: () => vscode.l10n.t('Include Account Verification'),
-  checkTitle: (category: string, id: string, severity: string) =>
-    vscode.l10n.t('{0}: {1} ({2})', category, id, severity),
   safeConfirm: () => vscode.l10n.t('Restore a safe configuration?'),
   safeIntro: () => vscode.l10n.t('Agent Workspace Manager will:'),
   safeStepTerminals: () =>
@@ -873,42 +871,6 @@ export const diagnosticsMessages = {
   safePartial: () =>
     vscode.l10n.t('A safe configuration was only partly restored, because some steps failed.'),
 };
-
-export function checkCategoryName(category: CheckCategory): string {
-  switch (category) {
-    case 'installation':
-      return vscode.l10n.t('Installation');
-    case 'compatibility':
-      return vscode.l10n.t('Compatibility');
-    case 'environment':
-      return vscode.l10n.t('Environment');
-    case 'accounts':
-      return vscode.l10n.t('Accounts');
-    case 'settings':
-      return vscode.l10n.t('Settings');
-    case 'workspace':
-      return vscode.l10n.t('Workspace');
-    case 'history':
-      return vscode.l10n.t('History');
-    case 'backups':
-      return vscode.l10n.t('Backups');
-    case 'recovery':
-      return vscode.l10n.t('Recovery');
-  }
-}
-
-export function checkSeverityName(severity: CheckSeverity): string {
-  switch (severity) {
-    case 'ok':
-      return vscode.l10n.t('passed');
-    case 'info':
-      return vscode.l10n.t('information');
-    case 'warning':
-      return vscode.l10n.t('warning');
-    case 'error':
-      return vscode.l10n.t('error');
-  }
-}
 
 // ------------------------------------------------------------------------------------------------
 // Documents (untitled Markdown previews)

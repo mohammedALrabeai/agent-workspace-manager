@@ -1,4 +1,4 @@
-import type { Event } from '../../core/events';
+import type { Disposable, Event } from '../../core/events';
 import type { HistoryPolicyMode, ShareGrantRecord } from '../../domain/history';
 
 export interface WorkspaceRef {
@@ -19,7 +19,8 @@ export interface RetentionInfo {
   readonly warning?: 'short' | 'unreadable';
 }
 
-export interface HistoryPolicyService {
+/** Disposable: implementations subscribe to registry and settings events. */
+export interface HistoryPolicyService extends Disposable {
   policyFor(workspace: WorkspaceRef): Promise<EffectivePolicy>;
   /** Per-project grant for explicitly selected accounts (callers obtained consent). */
   enableProjectSharing(

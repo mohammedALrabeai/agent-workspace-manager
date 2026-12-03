@@ -1,10 +1,25 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AwmError } from '../../../../src/core/errors';
+import type { ReportExportOptions } from '../../../../src/modules/diagnostics/types';
 import { COMMANDS } from '../../../../src/shared/ids';
-import { describeCheck } from '../../../../src/ui/commands/diagnostics';
+import { describeCheck } from '../../../../src/ui/messages/views';
 import { fake, workspace as fakeWorkspace } from '../../../support/vscode-fake';
-import { defaultSettings, journal, report, windowState } from './support/fake-services';
+import {
+  ACCOUNT_A,
+  ACCOUNT_B,
+  NOW,
+  accountRecord,
+  accountView,
+  defaultSettings,
+  journal,
+  report,
+  windowState,
+} from './support/fake-services';
 import { createHarness, detailOf, spyWarnings, type Harness } from './support/harness';
+
+function exportOptions(h: Harness): ReportExportOptions | undefined {
+  return h.services.reportExporter.toMarkdown.mock.calls[0]?.[1];
+}
 
 let h: Harness;
 
@@ -68,19 +83,65 @@ describe('diagnostics.export', () => {
     ).toBe(false);
   });
 
-  it('describes checks with localized category, id, severity and problem', () => {
-    const [ok, warning] = report().checks;
-    expect(describeCheck(ok!)).toEqual({ title: 'Installation: cli.found (passed)' });
-    expect(describeCheck(warning!)).toEqual({
-      title: 'Compatibility: cli.version-supported (warning)',
-      detail: 'The installed Claude Code version is not supported.',
-    });
+  it('describes the checks with the same localized texts as the Diagnostics view', async () => {
+    h.views.diagnostics = report();
+    await h.run(COMMANDS.diagnosticsExport);
+    expect(exportOptions(h)?.describe).toBe(describeCheck);
+  });
+
+  it('passes the e-mail addresses and organizations of the known accounts for redaction', async () => {
+    h.services.accounts.views = [
+      accountView(
+        accountRecord(ACCOUNT_A, {
+          expectedIdentity: { email: 'a@example.com', orgId: 'org-1', orgName: 'Acme' },
+        }),
+        { identity: { email: ' a@example.com ', orgName: 'Acme' } },
+      ),
+      accountView(
+        accountRecord(ACCOUNT_B, {
+          lastVerification: {
+            at: NOW,
+            outcome: 'authenticated',
+            identity: { email: 'b@example.org', orgName: 'Beta' },
+          },
+        }),
+        { lastVerification: { at: NOW, outcome: 'mismatch', identity: { email: 'c@example.net' } } },
+      ),
+    ];
+    h.views.diagnostics = report();
+    await h.run(COMMANDS.diagnosticsExport);
+    expect(exportOptions(h)).toMatchObject({ redact: true });
+    expect(exportOptions(h)?.secrets).toEqual([
+      'a@example.com',
+      'Acme',
+      'org-1',
+      'c@example.net',
+      'b@example.org',
+      'Beta',
+    ]);
+  });
+
+  it('skips the identity lookup for unredacted reports', async () => {
+    h.services.settings.snapshot = defaultSettings({ redactReports: false });
+    h.views.diagnostics = report();
+    await h.run(COMMANDS.diagnosticsExport);
+    expect(exportOptions(h)).not.toHaveProperty('secrets');
+    expect(h.services.accounts.list).not.toHaveBeenCalled();
+  });
+
+  it('still exports when the accounts cannot be read (the checks never report identities)', async () => {
+    h.services.accounts.list.mockRejectedValueOnce(new AwmError('AWM-FS-002'));
+    h.views.diagnostics = report();
+    const documents = vi.spyOn(fakeWorkspace, 'openTextDocument');
+    await h.run(COMMANDS.diagnosticsExport);
+    expect(exportOptions(h)?.secrets).toEqual([]);
+    expect(documents).toHaveBeenCalledTimes(1);
+    expect(h.messages()).toEqual([]);
     expect(
-      describeCheck({ id: 'x', category: 'recovery', severity: 'info', params: {} }).title,
-    ).toBe('Recovery: x (information)');
-    expect(
-      describeCheck({ id: 'y', category: 'backups', severity: 'error', params: {} }).title,
-    ).toBe('Backups: y (error)');
+      h.services.logSink.lines.some((line) =>
+        line.line.includes('Account identities are not available'),
+      ),
+    ).toBe(true);
   });
 });
 

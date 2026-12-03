@@ -9,7 +9,7 @@ import { createLogger, MemoryLogSink } from '../../../../../src/core/logger';
 import type { PlatformAdapter, PathService } from '../../../../../src/adapters/platforms/types';
 import type { AccountRecord } from '../../../../../src/domain/account';
 import type { HistoryPolicyMode } from '../../../../../src/domain/history';
-import type { SessionSummary } from '../../../../../src/domain/session';
+import type { SessionOwnerInfo, SessionSummary } from '../../../../../src/domain/session';
 import type { TransactionJournal } from '../../../../../src/domain/transactions';
 import type {
   BindingResolution,
@@ -185,6 +185,9 @@ export class StubWindowAccountService implements WindowAccountService {
   readonly clear = notUsed('windowAccount.clear');
   readonly verify = notUsed('windowAccount.verify');
   readonly refresh = notUsed('windowAccount.refresh');
+  readonly possiblyMovedCandidates = notUsed('windowAccount.possiblyMovedCandidates');
+  readonly settled = notUsed('windowAccount.settled');
+  readonly dispose = notUsed('windowAccount.dispose');
 
   state(): WindowAccountState {
     return this.current;
@@ -381,6 +384,7 @@ export class StubHistoryPolicy implements HistoryPolicyService {
   readonly disableGlobalSharing = notUsed('history.disableGlobalSharing');
   readonly isCrossAccountAllowed = notUsed('history.isCrossAccountAllowed');
   readonly retention = notUsed('history.retention');
+  readonly dispose = notUsed('history.dispose');
 
   async policyFor(workspace: WorkspaceRef): Promise<EffectivePolicy> {
     this.policyCalls.push(workspace);
@@ -575,6 +579,7 @@ export function createUiHarness(options: HarnessOptions = {}): UiHarness {
     trust: new TrustGuard(() => workspace.describe().trusted),
     workspace,
     terminal: new FakeTerminalPort(),
+    settingsPort: unusable('settingsPort'),
     official,
     platform: platformAdapter(paths),
     environment: environmentInfo(options.environment),
@@ -582,7 +587,9 @@ export function createUiHarness(options: HarnessOptions = {}): UiHarness {
     logger: createLogger(logs),
     clock,
     dataRoot: `${HOME}/.agent-workspace-manager`,
+    quarantineRoot: `${HOME}/.agent-workspace-manager/quarantine`,
     extensionVersion: '0.1.0',
+    showLogs: notUsed('showLogs'),
   };
   return {
     services,
@@ -609,9 +616,9 @@ export function themeColorId(color: unknown): string | undefined {
   return typeof color.id === 'string' ? color.id : undefined;
 }
 
-/** A session summary carrying owner facts (the transcript reader's `owner` record). */
-export function withOwner(summary: SessionSummary, owner: Record<string, unknown>): SessionSummary {
-  return { ...summary, owner } as SessionSummary;
+/** A session summary carrying the ownership facts the catalog read from the transcript. */
+export function withOwner(summary: SessionSummary, owner: SessionOwnerInfo): SessionSummary {
+  return { ...summary, owner };
 }
 
 /** Lets pending promise callbacks (service calls, `.then` chains) run. */

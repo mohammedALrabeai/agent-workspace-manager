@@ -1,0 +1,93 @@
+// "Run Extension" starts an Extension Development Host that is isolated from the developer's own VS Code
+// and Claude Code data (AGENTS.md safety rules):
+//  - every other extension is disabled (the official Claude Code extension never runs in it);
+//  - its user data and extensions folders live under the system temp folder;
+//  - HOME / USERPROFILE point at a temp folder, so the extension's registry, backups and account folders
+//    (~/.agent-workspace-manager, ~/.claude-clients, the default ~/.claude) are temporary as well;
+//  - CLAUDE_CONFIG_DIR points at a temp folder, so a Claude Code CLI started with the inherited
+//    environment can never reach a real account (the extension reports it as an inherited variable,
+//    which is expected in this host); session markers and credential variables are removed.
+// Each platform has its own block because the temp folder is named differently (macOS: $TMPDIR,
+// Linux: /tmp, Windows: %TEMP%), and VS Code replaces - not merges - "args" and "env" per platform.
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Run Extension",
+      "type": "extensionHost",
+      "request": "launch",
+      "preLaunchTask": "awm: watch",
+      "outFiles": ["${workspaceFolder}/dist/**/*.js"],
+      "osx": {
+        "args": [
+          "--extensionDevelopmentPath=${workspaceFolder}",
+          "--disable-extensions",
+          "--user-data-dir=${env:TMPDIR}/agent-workspace-manager-dev/user-data",
+          "--extensions-dir=${env:TMPDIR}/agent-workspace-manager-dev/extensions",
+          "--skip-welcome",
+          "--skip-release-notes"
+        ],
+        "env": {
+          "HOME": "${env:TMPDIR}/agent-workspace-manager-dev/home",
+          "CLAUDE_CONFIG_DIR": "${env:TMPDIR}/agent-workspace-manager-dev/claude-config",
+          "CLAUDECODE": null,
+          "CLAUDE_CODE_ENTRYPOINT": null,
+          "CLAUDE_CODE_SESSION_ID": null,
+          "CLAUDE_CODE_SSE_PORT": null,
+          "CLAUDE_CODE_OAUTH_TOKEN": null,
+          "CLAUDE_SECURESTORAGE_CONFIG_DIR": null,
+          "ANTHROPIC_API_KEY": null,
+          "ANTHROPIC_AUTH_TOKEN": null,
+          "AWM_TEST_MODE": null
+        }
+      },
+      "linux": {
+        "args": [
+          "--extensionDevelopmentPath=${workspaceFolder}",
+          "--disable-extensions",
+          "--user-data-dir=/tmp/agent-workspace-manager-dev/user-data",
+          "--extensions-dir=/tmp/agent-workspace-manager-dev/extensions",
+          "--skip-welcome",
+          "--skip-release-notes"
+        ],
+        "env": {
+          "HOME": "/tmp/agent-workspace-manager-dev/home",
+          "CLAUDE_CONFIG_DIR": "/tmp/agent-workspace-manager-dev/claude-config",
+          "CLAUDECODE": null,
+          "CLAUDE_CODE_ENTRYPOINT": null,
+          "CLAUDE_CODE_SESSION_ID": null,
+          "CLAUDE_CODE_SSE_PORT": null,
+          "CLAUDE_CODE_OAUTH_TOKEN": null,
+          "CLAUDE_SECURESTORAGE_CONFIG_DIR": null,
+          "ANTHROPIC_API_KEY": null,
+          "ANTHROPIC_AUTH_TOKEN": null,
+          "AWM_TEST_MODE": null
+        }
+      },
+      "windows": {
+        "args": [
+          "--extensionDevelopmentPath=${workspaceFolder}",
+          "--disable-extensions",
+          "--user-data-dir=${env:TEMP}\\agent-workspace-manager-dev\\user-data",
+          "--extensions-dir=${env:TEMP}\\agent-workspace-manager-dev\\extensions",
+          "--skip-welcome",
+          "--skip-release-notes"
+        ],
+        "env": {
+          "USERPROFILE": "${env:TEMP}\\agent-workspace-manager-dev\\home",
+          "HOME": "${env:TEMP}\\agent-workspace-manager-dev\\home",
+          "CLAUDE_CONFIG_DIR": "${env:TEMP}\\agent-workspace-manager-dev\\claude-config",
+          "CLAUDECODE": null,
+          "CLAUDE_CODE_ENTRYPOINT": null,
+          "CLAUDE_CODE_SESSION_ID": null,
+          "CLAUDE_CODE_SSE_PORT": null,
+          "CLAUDE_CODE_OAUTH_TOKEN": null,
+          "CLAUDE_SECURESTORAGE_CONFIG_DIR": null,
+          "ANTHROPIC_API_KEY": null,
+          "ANTHROPIC_AUTH_TOKEN": null,
+          "AWM_TEST_MODE": null
+        }
+      }
+    }
+  ]
+}

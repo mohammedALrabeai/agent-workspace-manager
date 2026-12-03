@@ -9,6 +9,7 @@ import {
   ACCOUNT_GONE,
   DATA_ROOT,
   HOME,
+  QUARANTINE_ROOT,
   accountRecord,
   accountView,
   verification,
@@ -18,6 +19,7 @@ import {
   detailOf,
   isModal,
   pickAccount,
+  pickItems,
   spyDocuments,
   spyWarnings,
   value,
@@ -513,6 +515,24 @@ describe('accounts.discover', () => {
     );
   });
 
+  it('needs a trusted workspace only to import the chosen folder', async () => {
+    const work = {
+      configDir: { kind: 'custom', path: `${HOME}/.claude-profiles/work` },
+      displayPath: '~/.claude-profiles/work',
+      sources: ['other-tool-profiles'],
+      looksLikeClaudeConfig: true,
+      alreadyManaged: false,
+    } as const;
+    h.services.accounts.discover.mockResolvedValue([work]);
+    h.services.trusted = false;
+    const assert = vi.spyOn(h.services.trust, 'assert');
+    fake.queueAnswers(value(work));
+    await h.run(COMMANDS.accountsDiscover);
+    expect(assert).toHaveBeenCalledWith('manage-accounts');
+    expect(h.services.accounts.import).not.toHaveBeenCalled();
+    expect(h.lastMessage()?.message).toContain('Restricted Mode');
+  });
+
   it('explains when an already managed folder is chosen', async () => {
     const managed = {
       configDir: { kind: 'custom', path: `${HOME}/x` },
@@ -669,7 +689,7 @@ describe('accounts.archiveFolder', () => {
       accountRecord(ACCOUNT_B, { label: 'Account B', managedDirectory: false }),
     );
     await h.run(COMMANDS.accountsArchiveFolder);
-    const items = h.quickPicks[0]?.items ?? [];
+    const items = pickItems(h);
     expect(
       items.filter((item) => item.choice?.kind === 'account').map((item) => item.choice?.accountId),
     ).toEqual([ACCOUNT_A]);
@@ -701,6 +721,14 @@ describe('accounts.archiveFolder', () => {
     expect(h.services.accounts.remove).not.toHaveBeenCalled();
   });
 
+  it('names the quarantine folder of the composition root in the dialog', async () => {
+    (h.services as { quarantineRoot: string }).quarantineRoot = `${HOME}/elsewhere/quarantine`;
+    const warnings = spyWarnings();
+    await h.run(COMMANDS.accountsArchiveFolder, nodeA);
+    expect(detailOf(warnings, 0)).toContain('~/elsewhere/quarantine/transactions');
+    expect(h.services.accounts.remove).not.toHaveBeenCalled();
+  });
+
   it('removes the account and moves the folder into the quarantine through a transaction', async () => {
     h.services.windowAccount.current = {
       ...h.services.windowAccount.current,
@@ -723,8 +751,10 @@ describe('accounts.archiveFolder', () => {
     );
     const revealed = h.executed('revealFileInOS')[0]?.args[0] as { fsPath: string };
     expect(revealed.fsPath).toBe(
-      `${DATA_ROOT}/quarantine/transactions/${request?.steps[0]?.params.quarantineName}`,
+      `${QUARANTINE_ROOT}/transactions/${request?.steps[0]?.params.quarantineName}`,
     );
+    expect(QUARANTINE_ROOT).toBe(`${DATA_ROOT}/quarantine`);
+    expect(h.views.refreshTools).toHaveBeenCalledTimes(1);
   });
 
   it('reports a failed archive without undoing the removal', async () => {
@@ -734,6 +764,8 @@ describe('accounts.archiveFolder', () => {
     expect(h.services.accounts.remove).toHaveBeenCalled();
     expect(h.lastMessage()).toMatchObject({ level: 'warning', items: ['Show Logs'] });
     expect(h.lastMessage()?.message).toContain('was left unchanged at ~/.claude-clients/client-a');
+    // A journal the failed transaction left behind is counted for recovery.
+    expect(h.views.refreshTools).toHaveBeenCalledTimes(1);
   });
 
   it('changes nothing when the dialog is cancelled', async () => {

@@ -1,0 +1,10 @@
+{
+  // Tools that match the repository's quality gates: ESLint (security guardrails), Prettier, EditorConfig
+  // and the Vitest test explorer. None of them is needed to build or test from the command line.
+  "recommendations": [
+    "dbaeumer.vscode-eslint",
+    "esbenp.prettier-vscode",
+    "editorconfig.editorconfig",
+    "vitest.explorer"
+  ]
+}

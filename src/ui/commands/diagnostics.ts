@@ -2,38 +2,21 @@
  * Diagnostics commands (FR-DIA-*): running the checks (account verification only as an explicit second
  * step, because it runs `auth status` for every account), exporting a report that is redacted by default
  * and previewed in an untitled editor (the user decides whether to save or share it), and restoring a
- * safe configuration on request.
+ * safe configuration on request. Exported reports describe every check with the same localized title and
+ * detail as the Diagnostics view (describeCheck).
  */
 import * as vscode from 'vscode';
-import type { DiagnosticCheck, DiagnosticReport } from '../../modules/diagnostics/types';
+import { toAwmError } from '../../core/errors';
+import type { AccountView } from '../../modules/accounts/types';
+import type { DiagnosticReport } from '../../modules/diagnostics/types';
 import { COMMANDS, VIEWS } from '../../shared/ids';
-import {
-  checkCategoryName,
-  checkSeverityName,
-  common,
-  diagnosticsMessages as m,
-} from '../messages/commands';
-import { ERROR_TEXTS } from '../messages/errors';
+import { common, diagnosticsMessages as m } from '../messages/commands';
+import { describeCheck } from '../messages/views';
 import { WORKBENCH_COMMANDS } from '../notifications/error-presenter';
 import { commandAction, notifyInfo, notifyWarning } from '../notifications/notifier';
 import { withNotificationProgress, type CommandContext, type CommandTable } from './context';
 import { confirmModal } from './dialogs';
 import { openMarkdownDocument } from './documents';
-
-/** Localized title of a check for exported reports (the stable id stays visible for support). */
-export function describeCheck(check: DiagnosticCheck): {
-  readonly title: string;
-  readonly detail?: string;
-} {
-  const title = m.checkTitle(
-    checkCategoryName(check.category),
-    check.id,
-    checkSeverityName(check.severity),
-  );
-  const problem =
-    check.errorCode === undefined ? undefined : ERROR_TEXTS[check.errorCode].message();
-  return problem === undefined ? { title } : { title, detail: problem };
-}
 
 function counts(report: DiagnosticReport): { readonly errors: number; readonly warnings: number } {
   return {
@@ -71,11 +54,46 @@ async function runWithVerification(ctx: CommandContext): Promise<void> {
   await notifyInfo(m.finished(errors, warnings));
 }
 
+/**
+ * E-mail addresses, organization names and organization ids known for the managed accounts (memory,
+ * last verification, confirmed identity). A redacted report hides them wherever they might appear. When
+ * the accounts cannot be read the export goes on without them: checks never put identity values into
+ * their results, so this list is a second line of defence, not the first.
+ */
+async function knownIdentityValues(ctx: CommandContext): Promise<readonly string[]> {
+  let views: readonly AccountView[];
+  try {
+    views = await ctx.services.accounts.list();
+  } catch (error) {
+    ctx.services.logger.warn('Account identities are not available to redact the report', {
+      code: toAwmError(error).code,
+    });
+    return [];
+  }
+  const values = new Set<string>();
+  for (const view of views) {
+    for (const identity of [
+      view.identity,
+      view.lastVerification?.identity,
+      view.record.lastVerification?.identity,
+      view.record.expectedIdentity,
+    ]) {
+      for (const value of [identity?.email, identity?.orgName, identity?.orgId]) {
+        const trimmed = value?.trim() ?? '';
+        if (trimmed !== '') values.add(trimmed);
+      }
+    }
+  }
+  return [...values];
+}
+
 async function exportReport(ctx: CommandContext): Promise<void> {
   const report = ctx.views.getDiagnosticsReport() ?? (await runChecks(ctx, false));
+  const redact = ctx.services.settings.current().redactReports;
   const markdown = ctx.services.reportExporter.toMarkdown(report, {
-    redact: ctx.services.settings.current().redactReports,
+    redact,
     describe: describeCheck,
+    ...(redact ? { secrets: await knownIdentityValues(ctx) } : {}),
   });
   await openMarkdownDocument(markdown);
 }

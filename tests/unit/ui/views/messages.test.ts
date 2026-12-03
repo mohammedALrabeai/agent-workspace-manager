@@ -13,47 +13,11 @@ import type {
   CheckSeverity,
   DiagnosticCheck,
 } from '../../../../src/modules/diagnostics/types';
+import { DIAGNOSTIC_CHECKS } from '../../../../src/modules/diagnostics';
 import type { ConflictKind } from '../../../../src/modules/switching/types';
 import * as msg from '../../../../src/ui/messages/views';
 import { TOOL_IDS } from '../../../../src/ui/views/tools-provider';
 import { CATEGORY_ORDER } from '../../../../src/ui/views/diagnostics-provider';
-
-/** Check ids documented in the diagnostics work package. */
-const DOCUMENTED_CHECK_IDS = [
-  'cli.found',
-  'cli.selected',
-  'cli.version-support',
-  'cli.setting-invalid',
-  'cli.version-skew',
-  'cli.candidates',
-  'official.installed',
-  'official.panel-switch-supported',
-  'official.process-wrapper-set',
-  'env.supported',
-  'env.inherited-config-dir',
-  'env.credential-override',
-  'env.secure-storage-redirect',
-  'env.project-dir-override',
-  'env.subprocess-scrub',
-  'shell.exports-config-dir',
-  'account.directory',
-  'account.permissions',
-  'account.last-verification',
-  'account.verification',
-  'account.duplicate',
-  'account.path-risk',
-  'settings.panel-config-dir-invalid',
-  'settings.terminal-env-config-dir',
-  'workspace.binding',
-  'workspace.path-collision-risk',
-  'workspace.other-windows',
-  'history.policy',
-  'history.retention',
-  'history.link-anomalies',
-  'backups.integrity',
-  'backups.count',
-  'recovery.incomplete-transactions',
-];
 
 const SEVERITIES: CheckSeverity[] = ['ok', 'info', 'warning', 'error'];
 
@@ -61,8 +25,15 @@ function check(
   id: string,
   severity: CheckSeverity,
   params: DiagnosticCheck['params'] = {},
+  errorCode?: DiagnosticCheck['errorCode'],
 ): DiagnosticCheck {
-  return { id, category: 'installation', severity, params };
+  return {
+    id,
+    category: 'installation',
+    severity,
+    params,
+    ...(errorCode === undefined ? {} : { errorCode }),
+  };
 }
 
 function expectDistinctTexts(texts: readonly string[]): void {
@@ -70,86 +41,185 @@ function expectDistinctTexts(texts: readonly string[]): void {
   expect(new Set(texts).size).toBe(texts.length);
 }
 
+function detailOf(
+  id: string,
+  severity: CheckSeverity,
+  params: DiagnosticCheck['params'] = {},
+  errorCode?: DiagnosticCheck['errorCode'],
+): string | undefined {
+  return msg.describeCheck(check(id, severity, params, errorCode)).detail;
+}
+
+const ACCOUNT = { accountId: '00000000-0000-4000-8000-00000000000a', account: 'Client A' };
+
 describe('describeCheck', () => {
-  it('describes exactly the documented check ids', () => {
-    expect([...msg.DESCRIBED_CHECK_IDS].sort()).toEqual([...DOCUMENTED_CHECK_IDS].sort());
+  it('describes exactly the check ids of the diagnostics module', () => {
+    expect([...msg.DESCRIBED_CHECK_IDS].sort()).toEqual(
+      DIAGNOSTIC_CHECKS.map((entry) => entry.id).sort(),
+    );
   });
 
-  it.each(DOCUMENTED_CHECK_IDS)(
-    'gives %s a specific title and a detail for every severity',
-    (id) => {
-      for (const severity of SEVERITIES) {
-        for (const params of [
-          {},
-          {
-            label: 'Client A',
-            path: '/opt/claude',
-            file: '~/.zshrc',
-            version: '2.1.300',
-            minimum: '2.1.317',
-            bundledVersion: '2.1.334',
-            count: 3,
-            variable: 'ANTHROPIC_API_KEY',
-            setting: 'terminal.integrated.env.osx',
-            remoteName: 'ssh-remote',
-            outcome: 'mismatch',
-            other: 'Client B',
-            at: '2026-12-01',
-            days: 7,
-            mode: 'per-project',
-          },
-        ]) {
-          const description = msg.describeCheck(check(id, severity, params));
-          expect(description.title).not.toMatch(/^Check /);
-          expect(description.detail?.trim()).toBeTruthy();
-        }
-      }
-    },
-  );
-
-  it('gives unknown ids a generic title naming the id', () => {
+  it('gives unknown ids a generic title naming the id, and the message of their error', () => {
     expect(msg.describeCheck(check('future.check', 'warning'))).toEqual({
       title: 'Check future.check',
     });
+    expect(msg.describeCheck(check('future.check', 'error', {}, 'AWM-FS-002'))).toEqual({
+      title: 'Check future.check',
+      detail: 'A file could not be read.',
+    });
   });
 
-  it('fills in the params it knows and ignores empty or unusable values', () => {
+  it('describes a check that failed as a whole with its error instead of a result', () => {
     expect(
-      msg.describeCheck(check('cli.found', 'ok', { path: '/opt/claude', version: '2.1.334' })),
+      msg.describeCheck(check('cli.found', 'error', { reason: 'diagnostic-check-timeout' }, 'AWM-PROC-002')),
     ).toEqual({
       title: 'Claude Code installation',
-      detail: 'Claude Code 2.1.334 was found at /opt/claude.',
+      detail: 'The check could not be completed. Claude Code did not answer in time.',
     });
-    expect(msg.describeCheck(check('cli.found', 'ok', { path: '  /opt/claude  ' })).detail).toBe(
-      'Claude Code was found at /opt/claude.',
-    );
     expect(
-      msg.describeCheck(check('cli.found', 'ok', { path: '   ', version: Number.NaN })).detail,
-    ).toBe('Claude Code was found.');
-    expect(msg.describeCheck(check('cli.found', 'error')).detail).toBe(
+      msg.describeCheck(check('account.directory', 'error', { ...ACCOUNT, errno: 'EIO' }, 'AWM-FS-002')),
+    ).toEqual({
+      title: 'Account folder: Client A',
+      detail: 'The check could not be completed. A file could not be read.',
+    });
+    expect(detailOf('history.policy', 'error')).toBe('The check could not be completed.');
+    // A result shape no check produces, without an error, gets no invented detail.
+    expect(msg.describeCheck(check('cli.found', 'ok', { path: '/opt/claude' }))).toEqual({
+      title: 'Claude Code installation',
+    });
+  });
+
+  it('reads the installation results from their own params', () => {
+    expect(detailOf('cli.found', 'ok', { source: 'homebrew', version: '2.1.334' })).toBe(
+      'Claude Code 2.1.334 was found (source: Homebrew).',
+    );
+    expect(detailOf('cli.found', 'ok', { source: 'path', version: 'unknown' })).toBe(
+      'Claude Code was found (source: PATH), but its version could not be read.',
+    );
+    expect(detailOf('cli.found', 'error', { candidates: 0 }, 'AWM-CMP-001')).toBe(
       'Claude Code was not found. Install it, or set its location in the settings.',
     );
-    expect(msg.describeCheck(check('workspace.other-windows', 'info', { count: 2 })).detail).toBe(
-      'Other windows showing this workspace: 2.',
+    expect(detailOf('cli.found', 'error', { candidates: 2 }, 'AWM-CMP-001')).toBe(
+      'None of the Claude Code executables found (2) can be used. Install Claude Code, or set its location in the settings.',
     );
-    expect(msg.describeCheck(check('backups.count', 'ok', { count: true })).detail).toBe(
-      'The backups are within the configured limits.',
+    const support = { version: '2.1.340', minimum: '2.1.317', maxTested: '2.1.334' };
+    expect(detailOf('cli.version-support', 'info', { ...support, status: 'untested-newer' })).toBe(
+      'Version 2.1.340 is newer than 2.1.334, the newest version tested with this release. It is used, but it was not tested.',
+    );
+    expect(
+      detailOf('cli.version-support', 'error', { ...support, version: '2.1.221', status: 'too-old' }),
+    ).toBe(
+      'Version 2.1.221 is older than 2.1.317, the oldest supported version. Update Claude Code to verify accounts safely.',
+    );
+    expect(
+      detailOf('cli.version-skew', 'info', {
+        selectedVersion: '2.1.333',
+        bundledVersion: '2.1.334',
+        bundledSource: 'extension',
+        skew: 'patch',
+      }),
+    ).toBe(
+      'The selected Claude Code (2.1.333) and the one bundled with the Claude Code extension (2.1.334) differ only in the patch version. The bundled version was taken from the version of the Claude Code extension.',
+    );
+    expect(
+      detailOf('cli.selected', 'ok', {
+        path: '~/bin/claude',
+        source: 'setting',
+        version: '2.1.334',
+        selection: 'setting',
+      }),
+    ).toBe(
+      'Agent Workspace Manager uses ~/bin/claude (version 2.1.334), the location set in the settings.',
     );
   });
 
-  it('describes verification outcomes and policy modes in words', () => {
+  it('tells an installed extension of unknown version apart from a missing one', () => {
+    expect(detailOf('official.installed', 'info', { installed: false }, 'AWM-CMP-003')).toBe(
+      'The Claude Code extension is not installed. Accounts still work in terminals.',
+    );
+    expect(
+      detailOf(
+        'official.installed',
+        'info',
+        { installed: true, versionStatus: 'unknown', maxTested: '2.1.334' },
+        'AWM-CMP-004',
+      ),
+    ).toBe('The Claude Code extension is installed, but its version could not be read.');
+    expect(
+      detailOf('official.panel-switch-supported', 'warning', { minimum: '2.1.284' }, 'AWM-CMP-004'),
+    ).toBe(
+      'The version of the Claude Code extension could not be read, so the panel account cannot be changed. Version 2.1.284 or later is needed.',
+    );
+  });
+
+  it('names the settings layers and environment problems in words', () => {
+    expect(
+      detailOf('official.process-wrapper-set', 'info', {
+        setting: 'claudeCode.claudeProcessWrapper',
+        scopes: 'workspace,workspaceFolder',
+      }),
+    ).toBe(
+      'claudeCode.claudeProcessWrapper is set only in the workspace settings and folder settings, where VS Code does not apply it. Remove it there to avoid confusion.',
+    );
+    expect(
+      detailOf(
+        'env.inherited-config-dir',
+        'warning',
+        { variable: 'CLAUDE_CONFIG_DIR', valid: false, problem: 'tilde' },
+        'AWM-CFG-002',
+      ),
+    ).toBe(
+      'VS Code was started with CLAUDE_CONFIG_DIR set to a path that starts with "~". Claude Code cannot use it as an account folder.',
+    );
+    expect(
+      detailOf('settings.panel-config-dir-invalid', 'warning', {
+        setting: 'claudeCode.environmentVariables',
+        problem: 'not-a-list',
+      }),
+    ).toBe('claudeCode.environmentVariables is not a list of variables. The Claude Code extension ignores it.');
+    expect(detailOf('env.supported', 'info', { appName: 'Cursor', reason: 'fork-untested' })).toBe(
+      'Cursor is based on VS Code but was not tested with this release. Most features should work.',
+    );
+  });
+
+  it('adds the item of per-item results to the title', () => {
+    expect(
+      msg.describeCheck(check('account.permissions', 'warning', { ...ACCOUNT, mode: '755' })),
+    ).toEqual({
+      title: 'Account folder permissions: Client A',
+      detail: 'Other users can open the folder (permissions 755). Restrict it to your user.',
+    });
     expect(
       msg.describeCheck(
-        check('account.verification', 'warning', { label: 'A', outcome: 'expired' }),
-      ).detail,
-    ).toBe('A: sign-in expired.');
+        check('env.credential-override', 'warning', { variable: 'ANTHROPIC_API_KEY', kind: 'credential' }),
+      ).title,
+    ).toBe('Credentials from the environment: ANTHROPIC_API_KEY');
     expect(
-      msg.describeCheck(check('account.verification', 'warning', { label: 'A', outcome: 'odd' }))
-        .detail,
-    ).toBe('A: the sign-in could not be confirmed.');
-    expect(msg.describeCheck(check('account.verification', 'ok', { label: 'A' })).detail).toBe(
-      'A: signed in.',
+      msg.describeCheck(
+        check('backups.integrity', 'info', {
+          backupId: '1a2b3c4d-0000-4000-a000-000000000001',
+          state: 'incomplete',
+        }),
+      ).title,
+    ).toBe('Backup integrity: backup 1a2b3c4d');
+    expect(
+      msg.describeCheck(
+        check('recovery.incomplete-transactions', 'warning', {
+          journalId: '00000000-0000-4000-b000-000000000001',
+          operation: 'session.import',
+          status: 'running',
+          createdAt: '2026-12-02T10:00:00.000Z',
+          stepsDone: 1,
+          steps: 3,
+        }),
+      ).title,
+    ).toBe('Interrupted operations: Conversation import');
+    expect(msg.describeCheck(check('env.credential-override', 'ok', { count: 0 })).title).toBe(
+      'Credentials from the environment',
     );
+  });
+
+  it('describes verification results in words, with their age', () => {
     const outcomes = [
       'authenticated',
       'unauthenticated',
@@ -159,41 +229,88 @@ describe('describeCheck', () => {
       'env-override',
       'missing-directory',
       'error',
-    ].map(
-      (outcome) =>
-        msg.describeCheck(check('account.verification', 'info', { label: 'A', outcome })).detail ??
-        '',
-    );
+    ].map((outcome) => detailOf('account.verification', 'warning', { ...ACCOUNT, outcome }) ?? '');
     expectDistinctTexts(outcomes);
-    const modes = ['isolated', 'per-project', 'global', 'unknown'].map(
-      (mode) => msg.describeCheck(check('history.policy', 'info', { mode })).detail ?? '',
+    expect(outcomes[2]).toBe('Verified now: sign-in expired.');
+    expect(
+      detailOf('account.last-verification', 'warning', { ...ACCOUNT, outcome: 'unauthenticated', ageMinutes: 125 }),
+    ).toBe('Result of the last verification, 2 hours ago: signed out.');
+    expect(
+      detailOf('account.last-verification', 'info', {
+        ...ACCOUNT,
+        outcome: 'authenticated',
+        ageMinutes: 4320,
+        stale: true,
+      }),
+    ).toBe(
+      'Signed in at the last verification, 3 days ago. That is longer ago than the configured maximum age, so verify the account again.',
+    );
+    expect(detailOf('account.last-verification', 'info', { ...ACCOUNT, outcome: 'never' })).toBe(
+      'The account was never verified. Verify it to confirm which account is signed in.',
+    );
+    expect(
+      detailOf('account.verification', 'warning', { ...ACCOUNT, skipped: true }, 'AWM-CMP-002'),
+    ).toBe(
+      'Not verified: the selected Claude Code is too old to check the sign-in safely. Update Claude Code.',
+    );
+  });
+
+  it('distinguishes the states of the workspace binding', () => {
+    const texts = [
+      detailOf('workspace.binding', 'ok', { status: 'bound', via: 'exact', account: 'B' }),
+      detailOf('workspace.binding', 'ok', { status: 'bound', via: 'worktree', account: 'B' }),
+      detailOf('workspace.binding', 'info', { status: 'unbound' }),
+      detailOf('workspace.binding', 'error', { status: 'account-unavailable' }, 'AWM-CFG-007'),
+      detailOf('workspace.binding', 'warning', { status: 'possibly-moved', candidates: 1 }),
+      detailOf('workspace.binding', 'info', { status: 'not-bindable', reason: 'empty-window' }),
+      detailOf('workspace.binding', 'info', { status: 'not-bindable', reason: 'untitled-multi-root' }),
+      detailOf('workspace.binding', 'info', { status: 'not-bindable', reason: 'non-file' }),
+    ].map((text) => text ?? '');
+    expectDistinctTexts(texts);
+    expect(texts[0]).toBe('This workspace is assigned to B.');
+    expect(texts[4]).toContain('Relink it to keep its account.');
+  });
+
+  it('describes duplicates by their reason and the retention by its source', () => {
+    expect(
+      detailOf('account.duplicate', 'warning', {
+        reason: 'same-identity',
+        accounts: 'A, B',
+        accountIds: 'x,y',
+      }),
+    ).toBe('These accounts are signed in with the same e-mail address and organization: A, B.');
+    expect(detailOf('account.duplicate', 'ok', { accounts: 2 })).toBe(
+      'No two accounts share a folder or a sign-in (accounts compared: 2).',
+    );
+    expect(detailOf('account.duplicate', 'ok', { accounts: 1 })).toBe(
+      'There are fewer than two accounts, so none can share a folder or a sign-in.',
+    );
+    expect(
+      detailOf('history.retention', 'warning', { ...ACCOUNT, assumedDefault: true, warning: 'short' }),
+    ).toBe(
+      "Conversations are kept for 30 days, Claude Code's default. Claude Code deletes older conversations automatically.",
+    );
+    expect(detailOf('history.retention', 'ok', { ...ACCOUNT, days: 120, assumedDefault: false })).toBe(
+      'Conversations are kept for 120 days.',
+    );
+    expect(
+      detailOf('history.retention', 'info', { ...ACCOUNT, assumedDefault: true, warning: 'unreadable' }),
+    ).toBe("The retention setting could not be read, so Claude Code's default of 30 days is assumed.");
+    const modes = ['isolated', 'per-project', 'global'].map(
+      (mode) => detailOf('history.policy', 'info', { mode, accounts: 2 }) ?? '',
     );
     expectDistinctTexts(modes);
-    expect(modes[3]).toBe('The history policy of this workspace could not be determined.');
   });
 
-  it('distinguishes assigned, unassigned and unavailable workspace bindings', () => {
-    const texts = SEVERITIES.map(
-      (severity) => msg.describeCheck(check('workspace.binding', severity)).detail ?? '',
-    );
-    expect(texts[0]).toBe('This workspace has an assigned account.');
-    expect(texts[1]).toBe('This workspace has no assigned account.');
-    expect(texts[2]).toBe(texts[3]);
-    expect(msg.describeCheck(check('workspace.binding', 'ok', { label: 'B' })).detail).toBe(
-      'This workspace is assigned to B.',
-    );
-  });
-
-  it('labels the retention period, including when it could not be read', () => {
-    expect(
-      msg.describeCheck(check('history.retention', 'ok', { label: 'A', days: 30 })).detail,
-    ).toBe('A keeps conversations for 30 days.');
-    expect(
-      msg.describeCheck(check('history.retention', 'warning', { label: 'A', days: 3 })).detail,
-    ).toBe('A keeps conversations for only 3 days. Claude Code deletes older conversations.');
-    expect(msg.describeCheck(check('history.retention', 'info')).detail).toBe(
-      "Unknown account: the retention period could not be read, so Claude Code's default applies.",
-    );
+  it('never leaves placeholders or "undefined" in a text', () => {
+    for (const id of msg.DESCRIBED_CHECK_IDS) {
+      for (const severity of SEVERITIES) {
+        const { title, detail } = msg.describeCheck(check(id, severity, {}, 'AWM-FS-002'));
+        for (const text of [title, detail ?? '']) {
+          expect(text).not.toMatch(/\{\d+\}|undefined|NaN|\[object Object\]/);
+        }
+      }
+    }
   });
 });
 

@@ -3,7 +3,7 @@
  * real config dir. Record shapes follow docs/research/SESSION_STORAGE_RESEARCH.md §2.3 and §3.1
  * (Claude Code 2.1.221–2.1.334): conversation records carry uuid/parentUuid/sessionId/timestamp/cwd/
  * gitBranch/version/entrypoint/isSidechain, metadata records (custom-title, ai-title, last-prompt, summary,
- * tag, relocated, session-owner) carry only their own fields.
+ * tag, relocated, session-owner, hybrid-organization) carry only their own fields.
  * Files are written only below the temp directories the tests create.
  */
 import { mkdir, writeFile } from 'node:fs/promises';
@@ -35,6 +35,15 @@ export interface OwnerFields {
   readonly via?: string;
   /** Omitted when undefined (sessions of ordinary organizations). */
   readonly restricted?: unknown;
+}
+
+/** Fields of a `hybrid-organization` record (SESSION_STORAGE_RESEARCH.md §3.1 record table). */
+export interface HybridOrganizationFields {
+  readonly organizationUuid?: unknown;
+  /** Optional account field; omitted when undefined. */
+  readonly accountUuid?: unknown;
+  /** Omitted when undefined. */
+  readonly vetoedAgainstAccountUuid?: unknown;
 }
 
 /** Builds the JSONL text of one transcript, line by line. */
@@ -140,6 +149,19 @@ export class TranscriptBuilder {
       organizationUuid: owner.organizationUuid,
       via: owner.via ?? 'login',
       ...(owner.restricted === undefined ? {} : { restricted: owner.restricted }),
+      sessionId: this.sessionId,
+    });
+  }
+
+  /** `hybrid-organization` (2.1.332+): the conversation ran under this organization. */
+  hybridOrganization(fields: HybridOrganizationFields): this {
+    return this.record({
+      type: 'hybrid-organization',
+      organizationUuid: fields.organizationUuid,
+      ...(fields.accountUuid === undefined ? {} : { accountUuid: fields.accountUuid }),
+      ...(fields.vetoedAgainstAccountUuid === undefined
+        ? {}
+        : { vetoedAgainstAccountUuid: fields.vetoedAgainstAccountUuid }),
       sessionId: this.sessionId,
     });
   }

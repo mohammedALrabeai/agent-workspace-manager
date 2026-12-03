@@ -10,6 +10,8 @@
  *    real session folder;
  *  - prompt previews (first prompt and `last-prompt`) are extracted only when `previews` is enabled, the
  *    privacy setting of TranscriptReadOptions; titles, summary and tag are always derived;
+ *  - ownership facts come from both windows: the last `session-owner` identity, the union of its
+ *    restriction markers and the union of the organizations named by `hybrid-organization` records;
  *  - results are kept in an LRU cache (2000 entries) and reused only while the file's (dev, ino, size,
  *    mtime) is unchanged; the sidecar title is looked up on every read because it changes independently.
  * Strings taken from transcripts are length-limited and never logged; log entries carry codes and counts.

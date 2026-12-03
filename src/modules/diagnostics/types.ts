@@ -47,11 +47,14 @@ export interface ReportExportOptions {
     readonly title: string;
     readonly detail?: string;
   };
-  /** Extra literal values to redact (e.g. known account e-mails and organization names). */
+  /**
+   * Extra literal values to redact (e.g. known account e-mails and organization names), in addition to
+   * those the exporter's own provider knows. Ignored when `redact` is false.
+   */
   readonly secrets?: readonly string[];
 }
 
 export interface ReportExporter {
   toMarkdown(report: DiagnosticReport, options: ReportExportOptions): string;
-  toJson(report: DiagnosticReport, options: Pick<ReportExportOptions, 'redact'>): string;
+  toJson(report: DiagnosticReport, options: Pick<ReportExportOptions, 'redact' | 'secrets'>): string;
 }

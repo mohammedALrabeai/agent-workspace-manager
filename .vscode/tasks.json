@@ -1,0 +1,42 @@
+// Development tasks. "awm: watch" is the default build task and the pre-launch task of "Run Extension":
+// esbuild rebuilds the development bundle (dist/extension.js with source maps) on every change. esbuild
+// does not type-check; run "awm: typecheck (watch)" alongside it to see type errors in the Problems view.
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "awm: watch",
+      "detail": "esbuild development bundle (dist/extension.js), rebuilt on every change",
+      "type": "npm",
+      "script": "watch",
+      "isBackground": true,
+      "group": { "kind": "build", "isDefault": true },
+      "presentation": { "reveal": "never", "panel": "dedicated", "clear": true },
+      "problemMatcher": {
+        "owner": "esbuild",
+        "source": "esbuild",
+        "fileLocation": ["relative", "${workspaceFolder}"],
+        "pattern": [
+          { "regexp": "^[✘▲] \\[(ERROR|WARNING)\\] (.+)$", "severity": 1, "message": 2 },
+          { "regexp": "^\\s*$" },
+          { "regexp": "^\\s+([^\\s:][^:]*):(\\d+):(\\d+):$", "file": 1, "line": 2, "column": 3 }
+        ],
+        "background": {
+          "activeBegins": true,
+          "beginsPattern": "^\\[(?:build\\] watching for changes|watch\\] build started)",
+          "endsPattern": "^\\[watch\\] build finished"
+        }
+      }
+    },
+    {
+      "label": "awm: typecheck (watch)",
+      "detail": "tsc --noEmit --watch (strict type errors in the Problems view)",
+      "type": "npm",
+      "script": "typecheck:watch",
+      "isBackground": true,
+      "group": "build",
+      "presentation": { "reveal": "never", "panel": "dedicated" },
+      "problemMatcher": "$tsc-watch"
+    }
+  ]
+}

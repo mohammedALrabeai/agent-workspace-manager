@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { AwmError } from '../../../../src/core/errors';
 import { COMMANDS } from '../../../../src/shared/ids';
 import { fake, window as fakeWindow } from '../../../support/vscode-fake';
 import {
@@ -19,6 +20,7 @@ import {
   detailOf,
   isModal,
   pickAccount,
+  pickItems,
   spyErrors,
   spyWarnings,
   value,
@@ -49,10 +51,13 @@ beforeEach(() => {
 });
 
 describe('view filters', () => {
-  it('refreshes the catalog and the view', async () => {
+  it('drops the catalog cache before the view lists the sessions again', async () => {
     await h.run(COMMANDS.sessionsRefresh);
-    expect(h.services.sessions.invalidate).toHaveBeenCalled();
-    expect(h.views.refreshSessions).toHaveBeenCalled();
+    expect(h.services.sessions.invalidate).toHaveBeenCalledTimes(1);
+    expect(h.views.refreshSessions).toHaveBeenCalledTimes(1);
+    expect(h.services.sessions.invalidate.mock.invocationCallOrder[0]).toBeLessThan(
+      h.views.refreshSessions.mock.invocationCallOrder[0] ?? 0,
+    );
   });
 
   it('searches with the current text and keeps the account filter', async () => {
@@ -258,7 +263,7 @@ describe('sessions.continueInAccount', () => {
     const warnings = spyWarnings();
     fake.queueAnswers(pickAccount(ACCOUNT_B), 'Continue under "Account B"');
     await h.run(COMMANDS.sessionsContinueInAccount, nodeA1);
-    const choices = (h.quickPicks[0]?.items ?? []).flatMap((item) =>
+    const choices = pickItems(h).flatMap((item) =>
       item.choice?.accountId ? [item.choice.accountId] : [],
     );
     expect(choices).toEqual([ACCOUNT_B]);
@@ -401,6 +406,19 @@ describe('sessions.importCopy', () => {
     expect((h.executed('revealFileInOS')[0]?.args[0] as { fsPath: string }).fsPath).toBe(
       destination,
     );
+  });
+
+  it('refreshes the sessions and the recovery count even when the copy fails', async () => {
+    h.services.imports.plan.mockImplementationOnce(async (session, target, method) =>
+      importPlan(session, target, { method }),
+    );
+    h.services.imports.execute.mockRejectedValueOnce(new AwmError('AWM-TX-002'));
+    fake.queueAnswers(pickAccount(ACCOUNT_B), 'Import a Copy into "Account B"');
+    await h.run(COMMANDS.sessionsImportCopy, nodeA1);
+    expect(h.lastMessage()?.level).toBe('error');
+    expect(h.services.sessions.invalidate).toHaveBeenCalledTimes(1);
+    expect(h.views.refreshSessions).toHaveBeenCalledTimes(1);
+    expect(h.views.refreshTools).toHaveBeenCalledTimes(1);
   });
 
   it('reports the copy without a reveal action when no file was copied', async () => {

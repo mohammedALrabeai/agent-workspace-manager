@@ -102,7 +102,10 @@ export interface OfficialExtensionInfo {
 }
 
 export interface OfficialExtensionPort {
+  /** Cached snapshot (cheap); call refresh() once before the first CLI discovery. */
   detect(): OfficialExtensionInfo;
+  /** Re-reads the extension state and the bundled binary presence. */
+  refresh(): Promise<OfficialExtensionInfo>;
   readonly onDidChange: Event<OfficialExtensionInfo>;
 }
 

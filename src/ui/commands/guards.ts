@@ -8,24 +8,17 @@
 import type { GuardedOperation } from '../../modules/security/trust-guard';
 import { COMMANDS, type CommandId } from '../../shared/ids';
 
-/**
- * Operation asserted for changes to the account registry (add, import, edit, remove, archive). The
- * TrustGuard has no dedicated operation for them yet; these changes decide which account can be selected,
- * so they share the switching operation.
- */
-export const ACCOUNT_CHANGE: GuardedOperation = 'switch-account';
-
 export const COMMAND_GUARDS: { readonly [Id in CommandId]?: GuardedOperation } = {
-  [COMMANDS.accountsAdd]: ACCOUNT_CHANGE,
-  [COMMANDS.accountsImport]: ACCOUNT_CHANGE,
+  [COMMANDS.accountsAdd]: 'manage-accounts',
+  [COMMANDS.accountsImport]: 'manage-accounts',
   [COMMANDS.accountsVerify]: 'verify',
   [COMMANDS.accountsVerifyAll]: 'verify',
   [COMMANDS.accountsSignIn]: 'sign-in',
-  [COMMANDS.accountsRename]: ACCOUNT_CHANGE,
-  [COMMANDS.accountsSetColor]: ACCOUNT_CHANGE,
-  [COMMANDS.accountsSetDefault]: ACCOUNT_CHANGE,
-  [COMMANDS.accountsRemove]: ACCOUNT_CHANGE,
-  [COMMANDS.accountsArchiveFolder]: ACCOUNT_CHANGE,
+  [COMMANDS.accountsRename]: 'manage-accounts',
+  [COMMANDS.accountsSetColor]: 'manage-accounts',
+  [COMMANDS.accountsSetDefault]: 'manage-accounts',
+  [COMMANDS.accountsRemove]: 'manage-accounts',
+  [COMMANDS.accountsArchiveFolder]: 'manage-accounts',
   [COMMANDS.switchAccount]: 'switch-account',
   [COMMANDS.useWorkspaceAccount]: 'switch-account',
   [COMMANDS.useDefaultAccount]: 'switch-account',
@@ -44,7 +37,7 @@ export const COMMAND_GUARDS: { readonly [Id in CommandId]?: GuardedOperation } =
   [COMMANDS.sessionsImportCopy]: 'import-session',
   [COMMANDS.historyConfigureSharing]: 'share-history',
   [COMMANDS.historyStopSharing]: 'share-history',
-  [COMMANDS.backupCreate]: 'restore-backup',
+  [COMMANDS.backupCreate]: 'manage-backups',
   [COMMANDS.backupRestore]: 'restore-backup',
   [COMMANDS.backupRestoreOriginalSettings]: 'apply-panel-account',
   [COMMANDS.recoveryRecover]: 'restore-backup',

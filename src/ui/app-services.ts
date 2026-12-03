@@ -8,6 +8,7 @@ import type {
   EnvironmentInfo,
   MementoPort,
   OfficialExtensionPort,
+  SettingsPort,
   TerminalPort,
   WorkspacePort,
 } from '../adapters/vscode/ports';
@@ -49,6 +50,8 @@ export interface AppServices {
   readonly trust: TrustGuard;
   readonly workspace: WorkspacePort;
   readonly terminal: TerminalPort;
+  /** VS Code settings access with explicit targets (backup/restore of settings). */
+  readonly settingsPort: SettingsPort;
   readonly official: OfficialExtensionPort;
   readonly platform: PlatformAdapter;
   readonly environment: EnvironmentInfo;
@@ -58,5 +61,9 @@ export interface AppServices {
   readonly clock: Clock;
   /** Absolute path of ~/.agent-workspace-manager. */
   readonly dataRoot: string;
+  /** Absolute path of the quarantine folder inside the data root. */
+  readonly quarantineRoot: string;
   readonly extensionVersion: string;
+  /** Reveals the extension's log output channel. */
+  showLogs(): void;
 }

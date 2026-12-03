@@ -1,5 +1,6 @@
-import type { Event } from '../../core/events';
+import type { Disposable, Event } from '../../core/events';
 import type { WindowAccountSnapshot } from '../../domain/state-machines';
+import type { WorkspaceBindingRecord } from '../../domain/workspace';
 
 /** Where the official Claude Code panel gets its account from in THIS window (ADR-0010). */
 export interface PanelAccountState {
@@ -51,7 +52,7 @@ export interface WindowAccountState extends WindowAccountSnapshot {
   readonly verifiedAt?: string;
 }
 
-export interface WindowAccountService {
+export interface WindowAccountService extends Disposable {
   state(): WindowAccountState;
   readonly onDidChange: Event<WindowAccountState>;
   /**
@@ -71,6 +72,10 @@ export interface WindowAccountService {
   verify(): Promise<WindowAccountState>;
   /** Re-evaluates bindings/settings/conflicts after registry or configuration changes (no CLI). */
   refresh(): Promise<WindowAccountState>;
+  /** Bindings whose folder disappeared but look like this workspace (offered for "Relink"). */
+  possiblyMovedCandidates(): readonly WorkspaceBindingRecord[];
+  /** Resolves when pending presence writes/withdrawal are done (await on deactivate). */
+  settled(): Promise<void>;
 }
 
 export interface PanelPreflight {

@@ -1,20 +1,25 @@
 import { describe, expect, it } from 'vitest';
 import { COMMANDS } from '../../../../src/shared/ids';
-import { OUTPUT_VIEW_FOCUS_COMMAND } from '../../../../src/ui/commands/general';
+import { fake } from '../../../support/vscode-fake';
 import { createHarness, spyDocuments } from './support/harness';
 
 describe('general commands', () => {
-  it('shows the log channel through the hook of the composition root', async () => {
+  it('reveals the log output channel through AppServices.showLogs', async () => {
     const h = createHarness();
     await h.run(COMMANDS.showLogs);
-    expect(h.showLogs).toHaveBeenCalledTimes(1);
-    expect(h.executed(OUTPUT_VIEW_FOCUS_COMMAND)).toHaveLength(0);
+    expect(h.services.showLogs).toHaveBeenCalledTimes(1);
+    expect(fake.state.executedCommands).toEqual([]);
+    expect(h.messages()).toEqual([]);
   });
 
-  it('falls back to the Output view without a hook', async () => {
-    const h = createHarness({ withLogHook: false });
-    await h.run(COMMANDS.showLogs);
-    expect(h.executed(OUTPUT_VIEW_FOCUS_COMMAND)).toHaveLength(1);
+  it('opens the logs from the "Show Details" button of an error notification', async () => {
+    const h = createHarness();
+    h.services.accounts.list.mockRejectedValueOnce(new Error('boom'));
+    fake.queueAnswers('Show Details');
+    await h.run(COMMANDS.accountsVerifyAll);
+    expect(h.lastMessage()?.level).toBe('error');
+    expect(h.executed(COMMANDS.showLogs)).toHaveLength(1);
+    expect(h.services.showLogs).toHaveBeenCalledTimes(1);
   });
 
   it('opens the extension settings, or one named setting', async () => {
